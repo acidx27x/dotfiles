@@ -1,0 +1,17 @@
+{
+  "version": "0.4.4",
+  "description": "Easy Conflict terminal Git merge tool and diff viewer",
+  "homepage": "https://github.com/chojs23/ec",
+  "license": "MIT",
+  "architecture": {
+    "64bit": {
+      "url": "https://github.com/chojs23/ec/releases/download/v0.4.4/ec-windows-amd64.exe#/ec.exe",
+      "hash": "f6603841293057a3d78de6e283cd7e7200c203d71e2fb07f08f648ec73ad9294"
+    },
+    "arm64": {
+      "url": "https://github.com/chojs23/ec/releases/download/v0.4.4/ec-windows-arm64.exe#/ec.exe",
+      "hash": "ac19320527988a61e08c30c5894d84fd7fcbb65998ae4d603f9f19c34cd3b963"
+    }
+  },
+  "bin": "ec.exe"
+}

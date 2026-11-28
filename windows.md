@@ -59,8 +59,7 @@ PowerShell and LazyGit's custom commands. The `current` path follows Git upgrade
 ## Package Bundle
 
 `windows\scoop\Scoopfile.jsonc` is the Windows equivalent of the repository's Brewfile. It records
-buckets and desired packages without pinning versions, with comments grouping the apps. The
-bootstrap removes comment lines before importing it:
+buckets and desired packages. The bootstrap removes comment lines before importing it:
 
 ```powershell
 .\setup\scoop.ps1
@@ -69,6 +68,11 @@ bootstrap removes comment lines before importing it:
 Add or remove entries in the `apps` array to change the desired package list. Keep `Name`, `Source`,
 and `Info` on each entry. WezTerm comes from the `versions` bucket as `wezterm-nightly`, and
 `update_nightly` keeps nightly packages eligible for normal updates.
+
+Easy Conflict (`ec`) uses a [local manifest](windows/scoop/manifests/ec.json) with a pinned release
+and SHA-256 hashes for Windows x64 and Arm64. The bootstrap resolves `manifests/*.json` app sources
+relative to the Scoopfile. To install only `ec`, run
+`scoop install .\windows\scoop\manifests\ec.json` from the repository root.
 
 The Scoop bundle includes both `extras/windows-terminal` (stable) and
 `versions/windows-terminal-preview`. Preview 1.26 supports Windows Notification Center toasts for

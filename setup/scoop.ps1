@@ -175,7 +175,8 @@ function Main {
   }
 
   $dotfilesRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
-  $scoopfile = Join-Path $dotfilesRoot 'windows\scoop\Scoopfile.jsonc'
+  $scoopDirectory = Join-Path $dotfilesRoot 'windows\scoop'
+  $scoopfile = Join-Path $scoopDirectory 'Scoopfile.jsonc'
   if (-not (Test-Path -LiteralPath $scoopfile -PathType Leaf)) {
     throw "Scoopfile is missing: $scoopfile"
   }
@@ -184,6 +185,14 @@ function Main {
   $manifest = $scoopJson | ConvertFrom-Json
   if (@($manifest.buckets).Count -eq 0 -or @($manifest.apps).Count -eq 0) {
     throw "Scoopfile must declare at least one bucket and one app: $scoopfile"
+  }
+  foreach ($app in $manifest.apps) {
+    if ($app.Source -match '^manifests[\\/][^\\/]+\.json$') {
+      $app.Source = Join-Path $scoopDirectory $app.Source
+      if (-not (Test-Path -LiteralPath $app.Source -PathType Leaf)) {
+        throw "Scoop app manifest is missing: $($app.Source)"
+      }
+    }
   }
 
   $requestedPaths = $null
@@ -306,7 +315,8 @@ function Main {
     Write-Info 'Installing packages from the repository Scoopfile.'
     $importName = "scoop-import-$([Guid]::NewGuid().ToString('N')).json"
     $importFile = Join-Path ([System.IO.Path]::GetTempPath()) $importName
-    [System.IO.File]::WriteAllText($importFile, $scoopJson, (New-Object System.Text.UTF8Encoding($false)))
+    $importJson = ConvertTo-Json -InputObject $manifest -Depth 10
+    [System.IO.File]::WriteAllText($importFile, $importJson, (New-Object System.Text.UTF8Encoding($false)))
     $importError = $null
     try {
       Invoke-Scoop -Command $scoopCommand -Arguments @('import', $importFile)
