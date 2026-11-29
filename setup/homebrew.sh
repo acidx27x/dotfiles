@@ -10,8 +10,8 @@ usage() {
   cat <<'EOF'
 Usage: setup/homebrew.sh [--dry-run] [--help]
 
-Install Homebrew when needed, Stow the repository's Homebrew configuration,
-and install the global Brewfile.
+Set up Homebrew and link the repository's configuration when needed.
+Install missing entries from the global Brewfile.
 
 Options:
   --dry-run  Show the planned operations without changing files or downloading anything.
@@ -113,13 +113,17 @@ find_brew() {
 
 main() {
   local brew_bin=""
+  local brew_config
   local brew_prefix
+  local brew_source
   local brewfile
   local command_name
   local dotfiles_root
+  local needs_stow=true
   local platform
   local script_dir
   local stow_bin
+  local xdg_config_home
 
   parse_args "$@"
   require_command uname
@@ -137,10 +141,19 @@ main() {
 
   script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
   dotfiles_root="$(cd -- "$script_dir/.." && pwd -P)"
-  brewfile="$dotfiles_root/brew/.config/homebrew/Brewfile"
+  xdg_config_home="$HOME/.config"
+  brew_config="$xdg_config_home/homebrew"
+  brew_source="$dotfiles_root/brew/.config/homebrew"
+  brewfile="$brew_source/Brewfile"
 
   [[ -f "$brewfile" && -r "$brewfile" ]] ||
     die "Brewfile is missing or unreadable: $brewfile"
+
+  if [[ -d "$brew_config" && ! -L "$brew_config" &&
+    "$brew_config/Brewfile" -ef "$brewfile" &&
+    "$brew_config/brew.env" -ef "$brew_source/brew.env" ]]; then
+    needs_stow=false
+  fi
 
   if brew_bin="$(find_brew "$platform")"; then
     log_info "Using Homebrew: $brew_bin"
@@ -165,36 +178,43 @@ main() {
     if [[ -z "$brew_bin" ]]; then
       log_dry_run "Would download and run: $HOMEBREW_INSTALL_URL"
     fi
-    log_dry_run "Would ensure GNU Stow is installed with Homebrew."
-    log_dry_run "Would preflight and restow package 'brew' into: $HOME"
-    log_dry_run "Would install the global Brewfile: $brewfile"
+    if [[ "$needs_stow" == "true" ]]; then
+      log_dry_run "Would ensure GNU Stow is installed with Homebrew."
+      log_dry_run "Would preflight and restow package 'brew' into: $HOME"
+    fi
+    log_dry_run "Would install missing entries from the global Brewfile: $brewfile"
     return
   fi
 
-  log_info 'Ensuring GNU Stow is installed.'
-  "$brew_bin" install stow
+  if [[ "$needs_stow" == "true" ]]; then
+    brew_prefix="$("$brew_bin" --prefix)"
+    stow_bin="$brew_prefix/bin/stow"
+    if [[ ! -x "$stow_bin" ]]; then
+      log_info 'Installing GNU Stow.'
+      "$brew_bin" install stow
+    fi
+    [[ -x "$stow_bin" ]] || die "Homebrew Stow executable not found: $stow_bin"
 
-  brew_prefix="$("$brew_bin" --prefix)"
-  stow_bin="$brew_prefix/bin/stow"
-  [[ -x "$stow_bin" ]] || die "Homebrew Stow executable not found: $stow_bin"
+    log_info "Checking the Homebrew Stow package for conflicts."
+    (
+      cd -- "$dotfiles_root"
+      "$stow_bin" --restow --simulate --verbose --no-folding --target="$HOME" brew
+    )
 
-  log_info "Checking the Homebrew Stow package for conflicts."
-  (
-    cd -- "$dotfiles_root"
-    "$stow_bin" --restow --simulate --verbose --no-folding --target="$HOME" brew
-  )
+    log_info "Restowing the Homebrew package into $HOME."
+    (
+      cd -- "$dotfiles_root"
+      "$stow_bin" --restow --verbose --no-folding --target="$HOME" brew
+    )
+  fi
 
-  log_info "Restowing the Homebrew package into $HOME."
-  (
-    cd -- "$dotfiles_root"
-    "$stow_bin" --restow --verbose --no-folding --target="$HOME" brew
-  )
-
-  log_info 'Installing the global Brewfile.'
-  XDG_CONFIG_HOME="$HOME/.config" "$brew_bin" bundle --global --no-upgrade
+  log_info 'Installing missing entries from the global Brewfile.'
+  XDG_CONFIG_HOME="$xdg_config_home" "$brew_bin" bundle --global --no-upgrade
 
   log_info 'Homebrew setup complete.'
-  log_info 'Next: finish any remaining dotfile setup, then close this terminal and open a new one.'
+  if [[ "$needs_stow" == "true" ]]; then
+    log_info 'Next: finish dotfile setup, then close this terminal and open a new one.'
+  fi
 }
 
 main "$@"

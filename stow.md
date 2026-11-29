@@ -284,8 +284,8 @@ rerun with `--dry-run`, and then apply it.
 
 ## Set Up Homebrew
 
-The Homebrew setup uses the official installer when `brew` is unavailable, ensures GNU Stow is
-installed, restows the `brew` package with `--no-folding`, and installs the global Brewfile:
+Run the Homebrew setup to install missing entries from the global Brewfile. It uses the official
+installer to set up Homebrew and Stow's `--no-folding` option to link the `brew` package as needed.
 
 ```bash
 ./setup/homebrew.sh --dry-run
@@ -295,10 +295,13 @@ installed, restows the `brew` package with `--no-folding`, and installs the glob
 The setup scripts are executable. On macOS, direct invocation uses Bash through the shebang; running
 `bash ./setup/homebrew.sh` is equivalent.
 
-The package is linked into `~/.config/homebrew`. Homebrew reads `brew.env` from that directory, and
-`brew bundle --global --no-upgrade` installs missing dependencies from the repository-managed
-`Brewfile` without upgrading everything already installed. The apply step may ask for `sudo` while
-the official Homebrew installer creates its platform-default prefix.
+The package is linked into `~/.config/homebrew`. The repository's `brew.env` tells Homebrew Bundle
+to skip its upgrade pass by default. Use `brew bundle -g` to install missing entries from the global
+`Brewfile` and `brew bundle upgrade -g` when you want to upgrade installed entries. Homebrew can
+still upgrade a dependency if a new installation requires it.
+
+The apply step may ask for `sudo` while the official Homebrew installer creates its platform-default
+prefix.
 
 ## Set Up Rust
 
