@@ -1,5 +1,49 @@
 # Neovim maintenance and custom-code audit
 
+## CodeDiff for Neovim review — 2026-11-28
+
+CodeDiff handles Neovim review. Git uses its built-in `nvimdiff` launcher for `git difftool`. The
+Diffview Plus package and local config were removed. See the
+[Git workflows](workflows.md#git-diffs-and-merge-conflicts).
+
+The local setup uses CodeDiff's tree for browsing. Custom Git and history wrappers were removed, and
+CodeDiff's write actions were disabled in the keymap configuration.
+
+## ec merge workflow — 2026-11-28
+
+Git launches ec for regular merge conflicts. The Neovim picker was later removed so Git can handle
+conflicted symlinks directly. CodeDiff was the review tool for Neovim and `git difftool`. Its
+Explorer hid unmerged entries, including when refreshing a previously selected file. CodeDiff
+merge-result tracking and its Git mergetool wrapper were removed. See the
+[Git workflows](workflows.md#git-diffs-and-merge-conflicts) and
+[ec v0.4.4 release](https://github.com/chojs23/ec/releases/tag/v0.4.4).
+
+Windows fixture checks covered the Neovim picker, writing a resolution without staging it, and
+CodeDiff refresh preserving a modified source buffer when a reviewed file became unmerged. Direct ec
+invocations with Git's four arguments returned success after saving and failure after aborting. The
+Git for Windows shell helper could not start in the validation environment.
+
+## CodeDiff migration — 2026-11-27
+
+CodeDiff was introduced for repository diff and merge. The lockfile records `v4.0.8`, and package
+updates follow the upstream default branch. The Diffview Plus specification and config import are
+commented out, and its config and locked revision are available for rollback. CodeDiff's review
+tabs, Gitsigns entry points, and Git tool launchers are described in the
+[Git workflows](workflows.md#git-diffs-and-merge-conflicts).
+
+The initial integration protected modified buffers when opening merge results. Unsaved merge work
+blocked workspace saves. The Git launcher required a manual write with every conflict resolved.
+Explorer started in tree view with repository-wide staging shortcuts disabled.
+
+Disposable Windows checks covered review from empty startup, file and staged review mappings, index
+refresh, and session saves that preserve unsaved file edits. Both Git launch commands were tested
+directly with paths containing spaces and special characters, including add/delete diffs and merge
+success and abort. Git for Windows' shell helper could not start in the validation environment.
+
+With `v4.0.8`, the Windows diff library installed successfully, and repository review, staged
+review, and the difftool launch passed focused checks. Repository review used polling because
+PowerShell could not load the archive module for the native watcher in the disposable environment.
+
 ## LSP configuration — 2026-11-19
 
 Updated neocmakelsp's command to `stdio`, enabled completion snippets and file watching for CMake

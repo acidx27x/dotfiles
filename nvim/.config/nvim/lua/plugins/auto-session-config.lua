@@ -15,13 +15,8 @@ require("auto-session").setup({
   close_unsupported_windows = false,
   pre_save_cmds = {
     function()
-      local diffview = package.loaded["diffview"]
-      if diffview then
-        for _, view in ipairs(vim.list_slice(require("diffview.lib").views)) do
-          if not diffview.close(view.tabpage, { force = false }) then
-            return false
-          end
-        end
+      if not require("plugins.codediff-nvim-config").close_all() then
+        return false
       end
 
       if package.loaded["dapui"] then

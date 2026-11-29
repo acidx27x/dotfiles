@@ -23,7 +23,7 @@ require("plugins.tiny-cmdline-nvim-config")
 require("plugins.multinput-nvim-config") -- vim.ui.input
 
 require("plugins.icons-config")
-require("plugins.diffview-plus-nvim-config")
+require("plugins.codediff-nvim-config")
 require("plugins.fzf-lua-config") -- also overrides vim.ui.select
 require("plugins.auto-session-config")
 --
@@ -85,8 +85,8 @@ require("dap.config")
 
 require("plugins.conform-nvim-config").setup()
 
--- Load buffer UI before the first existing file is read, or when the first new file is made.
-vim.api.nvim_create_autocmd({ "BufReadPre", "BufNewFile" }, {
+-- CodeDiff opens a new tab before reading the files for its diff panes.
+vim.api.nvim_create_autocmd({ "BufReadPre", "BufNewFile", "TabNew" }, {
   once = true,
   callback = function()
     local lazy = require("plugins.lazy")

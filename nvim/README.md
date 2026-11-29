@@ -50,6 +50,16 @@ Install `tree-sitter-cli` 0.26.1 or newer through your system package manager be
 updating Tree-sitter parsers. Confirm it is available with `tree-sitter --version`. Install `fzf`
 and `rg` for the picker mappings; fzf-lua uses them for its UI and live grep.
 
+For Git conflict resolution, install `ec` with `brew install ec` or get a binary from
+[ec releases](https://github.com/chojs23/ec/releases). The repository's Windows Scoop setup also
+installs it. To install just ec with Scoop, run this from the dotfiles root:
+
+```powershell
+scoop install .\windows\scoop\manifests\ec.json
+```
+
+Check `ec --version` from the shell that runs `git mergetool`.
+
 fzf-lua explicitly uses fzf's dark palette on Windows and Unix, retaining the blue prompt, pink
 pointer, and dark selection background of the Unix picker. File icons are disabled in Windows
 pickers to avoid slow icon processing; Unix pickers use MiniIcons. File previews remain enabled on
@@ -154,9 +164,9 @@ and parser commands manually:
 Auto-session restores files, tabs, splits, folds, and working directories when starting `nvim` or
 `nvim .`, and saves the workspace on exit. Sessions use the global cwd shown by `:Cwd`; tab- and
 window-local directories remain part of that workspace. Home, `~/proj`, and `/` are suppressed.
-Launching with file arguments skips automatic restore and save, including Git diff/merge tools.
-Terminal processes are excluded. Saving closes Diffview tabs and debugger UI/REPL windows first;
-ordinary source buffers remain eligible, and the debugger is not terminated.
+Launching with file arguments skips automatic restore and save, including `git difftool`. Terminal
+processes are excluded. Saving closes CodeDiff tabs and debugger UI/REPL windows first and preserves
+ordinary source buffers. A running debugger continues after the session saves.
 
 `<Space>wr` opens the fzf-lua session picker with a summary preview. Enter restores a session;
 `Alt+Backspace` deletes the selected session, `Ctrl+s` switches to the alternate session, and

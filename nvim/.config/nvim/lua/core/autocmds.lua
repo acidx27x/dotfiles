@@ -107,7 +107,6 @@ end
 local function should_persist_view(bufnr)
   return is_file_buffer(bufnr)
     and not vim.wo.diff
-    and not vim.t.diffview_view_initialized
     and not vim.g.SessionLoad
 end
 

@@ -31,34 +31,30 @@ to Locked mode; see the [Zellij integration notes](../../zellij/README.md#neovim
 
 ## Git diffs and merge conflicts
 
-Gitsigns provides hunk navigation, staging, previews, and blame. `<Space>gd` opens a Diffview for
-the current file against the index; `<Space>gD` compares it against `HEAD~1`. `<Space>gt` toggles
-the repository diff, and `<Space>gT` reviews staged changes. These two repository mappings also work
-in Diffview panels. Views refresh when Gitsigns changes the index.
+Gitsigns provides hunk navigation, staging, previews, and blame. `<Space>gd` opens CodeDiff's staged
+and unstaged groups for the current file. `<Space>gt` toggles the repository diff, and `<Space>gT`
+reviews staged changes.
 
-`<Space>gI` toggles an inline diff of all hunks in the current buffer against the index, including
+`<Space>gid` toggles an inline diff of all hunks in the current buffer against the index, including
 deleted lines. The command form is `:Gitsigns diffthis unified=true`; repeat it to close the view.
 `<Space>gP` previews only the hunk under the cursor inline. `]c` / `[c` navigate hunks in either
-view. Diff and merge panes in Diffview hide absolute and relative line numbers and the fold column,
-keeping one sign slot. Normal editing keeps its line numbers and gutter settings.
+view.
 
-Inside Diffview, `<Space>ge` focuses the file panel and `<Space>gE` toggles it. The default
-`<Space>b` / `<Space>e` actions are disabled so buffer and diagnostic mappings remain available.
+Inside CodeDiff, `<Space>ge` focuses the Explorer and `<Space>gE` toggles it. Press `g?` for
+navigation keys or `q` to close the current review. `:DiffView close` closes every CodeDiff tab and
+clears its review buffers. CodeDiff's keys for staging, discarding, applying hunks, and resolving
+conflicts are disabled. Use Lazygit for Git operations.
 
-Use `:DiffviewOpen` during a conflicted merge or rebase to browse conflicts in a three-way view.
-Press `g?` inside Diffview for its mappings. `]x` / `[x` navigate conflicts, and `<Space>co` /
-`<Space>ct` choose ours / theirs. Save resolutions, then stage them from the file panel.
-`:DiffviewClose` returns to normal editing.
+With the Git package deployed, `git difftool` uses Git's built-in `nvimdiff` tool.
+`git difftool --cached` compares staged changes. Ordinary `git diff` uses Delta.
 
-With the Git package deployed, `git difftool` opens each changed file in Neovim;
-`git difftool --cached` reviews staged files. `git mergetool` opens each conflicted file with
-read-only ours/theirs panes and an editable merged result. Launch prompts and merge backups are
-disabled. Ordinary `git diff` continues using Delta.
-
-Git-launched sessions set `g:diffview_exit_on_close`, so `:DiffviewClose` also exits Neovim and
-returns to Git. Save the merged result with `:w` before closing; unsaved edits block exit. Use `:cq`
-to abort with a nonzero exit status. Git retains its usual merge-success checks. Normal editing
-sessions keep Neovim open when a Diffview closes.
+For merge or rebase conflicts, install `ec` on `PATH` using the [setup guide](../README.md#setup).
+`git mergetool` opens ec for each regular file conflict. Use `n` / `p` to move between conflicts,
+`o` / `t` / `b` to take ours, theirs, or both, and `e` to edit in `$EDITOR`. Resolve every block,
+press `w` to write, then quit with `q`. Git stages the file after ec succeeds. The launcher accepts
+Git's standard seven-character conflict markers. For a file with a custom marker width, resolve it
+manually or choose a different mergetool. Git handles submodule, symlink, and deletion conflicts
+directly. Launch prompts and `.orig` backups are disabled.
 
 ## Quickfix: work through matches across files
 
@@ -156,15 +152,12 @@ visible; Enter loads, Alt+Backspace deletes, Ctrl+s selects the alternate sessio
 a session. Ctrl+d scrolls the preview. `<Space>ws` saves immediately and `<Space>wa` toggles
 autosaving. `:AutoSession restore` manually restores the session for the current directory.
 
-Opening file arguments skips automatic restore and save, so one-off edits and Git diff/merge tools
-do not replace the workspace. Starting from home, `~/proj`, or `/` also skips automatic session
-handling. Explorer-only and Git-message-only windows bypass autosaving. Sessions are not separated
-by branch, and directory changes do not automatically switch workspaces.
+Opening file arguments skips automatic restore and save, so one-off edits and `git difftool` do not
+replace the workspace. Starting from home, `~/proj`, or `/` also skips automatic session handling.
+Explorer-only and Git-message-only windows bypass autosaving. Sessions are not separated by branch,
+and directory changes do not automatically switch workspaces.
 
-Saving first closes Diffview tabs and debugger UI/REPL windows through their plugin APIs, then
-cleans up unsupported windows. This also applies to `<Space>ws`; a running debugger is not
-terminated. Diffview's own session replay is disabled. Modified staged Diffview buffers are not
-force-closed; a refused close skips automatic saving.
+Saving closes CodeDiff tabs and debugger UI/REPL windows, then cleans up unsupported windows.
 
 Per-file `mkview`/`loadview` hooks and their helpers are commented out, retained for optional reuse.
 Auto-session preserves folds and cursor positions for each workspace window. The separate

@@ -85,29 +85,32 @@
 
 
 [merge]
-  tool = nvim
+  tool = ec
   conflictStyle = zdiff3
 
 [mergetool]
   prompt = false
   keepBackup = false
 
-[mergetool "nvim"]
-  cmd = "nvim --cmd \"let g:diffview_exit_on_close = v:true\" -c \"lua require('diffview').merge_files(vim.fn.argv())\" -- \"$MERGED\" \"$LOCAL\" \"$REMOTE\""
+[mergetool "ec"]
+  # ec v0.4.4 can miss conflicts with custom marker widths.
+  cmd = "size=$(git check-attr conflict-marker-size -- \"$MERGED\") && \
+    case \"${size##*: }\" in \
+      unspecified|set|unset|7) ec \"$BASE\" \"$LOCAL\" \"$REMOTE\" \"$MERGED\" ;; \
+      *) printf 'ec requires seven-character conflict markers for %s.\\n' \"$MERGED\" >&2; \
+        exit 1 ;; \
+    esac"
+  trustExitCode = true
 
 
 [diff]
-  tool = nvim
+  tool = nvimdiff
   algorithm = histogram
   colorMoved = default
   renames = copies
 
 [difftool]
   prompt = false
-
-[difftool "nvim"]
-  cmd = "nvim --cmd \"let g:diffview_exit_on_close = v:true\" -c \"lua require('diffview').diff_files(vim.fn.argv())\" -- \"$LOCAL\" \"$REMOTE\""
-
 
 [filter "lfs"]
   required = true
