@@ -7,6 +7,7 @@ btop
 broot
 codex
 curl
+ec
 gcc
 git
 glow

@@ -3,6 +3,7 @@ packages = [
   "bat",
   "broot",
   "codex",
+  "ec",
   "git",
   "lazygit",
   "llvm",

@@ -115,6 +115,7 @@ are omitted from these mappings; `codex/.codex/AGENTS.md` is intentionally mappe
 | `broot`      | `%APPDATA%\dystroy\broot\config` (`conf.hjson`, `skins\iceberg-dark.hjson`) |
 | `lazygit`    | `%LOCALAPPDATA%\lazygit\config.yml`                                         |
 | `tuicr`      | `%APPDATA%\tuicr\config.toml` and `themes`                                  |
+| `ec`         | `%APPDATA%\ec\themes.json`                                                  |
 | `zellij`     | `%APPDATA%\Zellij\config\config.kdl` and `config\layouts`                   |
 | `powershell` | `%USERPROFILE%\Documents\PowerShell\Microsoft.PowerShell_profile.ps1`       |
 

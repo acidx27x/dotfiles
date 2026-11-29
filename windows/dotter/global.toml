@@ -46,6 +46,9 @@ default_target_type = "symbolic"
 "tuicr/.config/tuicr/config.toml" = "${APPDATA}/tuicr/config.toml"
 "tuicr/.config/tuicr/themes" = "${APPDATA}/tuicr/themes"
 
+[ec.files]
+"ec/.config/ec/themes.json" = "${APPDATA}/ec/themes.json"
+
 [zed.files]
 "zed/.config/zed" = "${APPDATA}/Zed"
 

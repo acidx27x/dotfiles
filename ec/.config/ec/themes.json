@@ -1,0 +1,42 @@
+{
+  "default": "kanagawa",
+  "themes": {
+    "kanagawa": {
+      "title_fg": "#DCD7BA",
+      "pane_border": "#6F806E",
+      "selected_pane_border": "#98BB6C",
+      "side_pane_border": "#6F806E",
+      "selected_side_border": "#98BB6C",
+      "header_bg": "#1F1F28",
+      "header_fg": "#DCD7BA",
+      "footer_bg": "#3D322B",
+      "footer_fg": "#DCD7BA",
+      "line_number": "#727169",
+      "result_fg": "#DCD7BA",
+      "modified_bg": "#3D322B",
+      "modified_fg": "#DCD7BA",
+      "added_bg": "#293D32",
+      "added_fg": "#98BB6C",
+      "removed_bg": "#392B30",
+      "removed_fg": "#E46876",
+      "diff_hunk_bg": "#1F1F28",
+      "diff_hunk_fg": "#85A0C7",
+      "conflicted_bg": "#392B30",
+      "conflicted_fg": "#E46876",
+      "selected_hunk_marker_fg": "#E6C384",
+      "selected_hunk_marker_bg": "#1F1F28",
+      "status_resolved_fg": "#98BB6C",
+      "status_unresolved_fg": "#E6C384",
+      "toast_bg": "#3D322B",
+      "toast_fg": "#DCD7BA",
+      "selector_resolved_fg": "#98BB6C",
+      "selector_unresolved_fg": "#E46876",
+      "file_status_modified_fg": "#E6C384",
+      "file_status_untracked_fg": "#957FB8",
+      "file_status_added_fg": "#98BB6C",
+      "file_status_deleted_fg": "#E46876",
+      "file_status_renamed_fg": "#957FB8",
+      "file_status_conflicted_fg": "#E46876"
+    }
+  }
+}
