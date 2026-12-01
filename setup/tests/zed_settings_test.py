@@ -2,6 +2,7 @@ import importlib.util
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / "zed-settings.py"
@@ -78,12 +79,55 @@ class ZedSettingsTest(unittest.TestCase):
         self.assertIn('"my-agent"', active.read_text())
         self.assertIn("local", active.read_text())
 
+    def test_promote_retry_after_shared_write_preserves_local_settings(self):
+        self.settings.sync()
+        active = self.settings.ACTIVE
+        shared = self.settings.SHARED
+        edited = (
+            active.read_text()
+            .replace('"ssh_connections": [],', '"ssh_connections": [{"host": "local"}],')
+            .replace('"agent_servers": {}', '"agent_servers": {"my-agent": {}}')
+            .replace('"read_ssh_config": true', '"read_ssh_config": false')
+        )
+        active.write_text(edited)
+        write_text = Path.write_text
+
+        def interrupt_active_write(path, *args, **kwargs):
+            if path == active:
+                raise KeyboardInterrupt
+            return write_text(path, *args, **kwargs)
+
+        with patch.object(Path, "write_text", autospec=True, side_effect=interrupt_active_write):
+            with self.assertRaises(KeyboardInterrupt):
+                self.settings.promote()
+
+        promoted = '{\n  "read_ssh_config": false\n}\n'
+        self.assertEqual(shared.read_text(), promoted)
+        self.assertEqual(active.read_text(), edited)
+        local = self.settings.read_active()["local"]
+        self.settings.promote()
+
+        match = self.settings.read_active()
+        self.assertEqual(shared.read_text(), promoted)
+        self.assertEqual(match["local"], local)
+        self.assertEqual(match["shared"], self.settings.body(promoted))
+        self.assertEqual(match["hash"], self.settings.digest(match["shared"]))
+        self.settings.sync()
+
     def test_promote_refuses_newer_shared_source(self):
         self.settings.sync()
-        self.settings.SHARED.write_text('{\n  "read_ssh_config": false\n}\n')
+        active = self.settings.ACTIVE
+        shared = self.settings.SHARED
+        edited = active.read_text().replace('"read_ssh_config": true', '"read_ssh_config": false')
+        active.write_text(edited)
+        newer = '{\n  "read_ssh_config": true,\n  "tab_size": 4\n}\n'
+        shared.write_text(newer)
 
         with self.assertRaisesRegex(ValueError, "merge"):
             self.settings.promote()
+
+        self.assertEqual(active.read_text(), edited)
+        self.assertEqual(shared.read_text(), newer)
 
     def test_promote_refuses_local_settings_in_shared_section(self):
         for setting in (

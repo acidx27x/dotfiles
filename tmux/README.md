@@ -103,7 +103,7 @@ default; use `workmux add <branch> -l agent` to explicitly start Codex.
 ## Window navigation
 
 - **Alt+n / Alt+p** select the next / previous window, wrapping around.
-- **Alt+i / Alt+o** move the current window left / right, keeping it focused, without a prefix.
+- **Alt+9 / Alt+0** move the current window left / right, keeping it focused, without a prefix.
 - **Ctrl+b, Tab** toggles between the current and last-used window.
 - **Ctrl+b, &** asks before closing the current window. The confirmation appears below the
   statusline; **y** closes the window and **n** or **Esc** cancels. Exiting a shell normally does
@@ -199,8 +199,9 @@ or Zsh shell, reusing its fzfrc colors and bindings. SessionX uses a reverse lay
 
 The previous-session shortcut uses tmux's native last-session tracking and requires the previous
 session to still exist. Closing the current session detaches its terminal from tmux instead of
-switching it to another session (`detach-on-destroy on`). Sesh remains installed, and its dotfiles
-configuration is retained for standalone use; tmux no longer binds it.
+switching it to another session (`detach-on-destroy on`). Run `sesh picker` for the standalone Sesh
+picker. It reads `~/.config/sesh/sesh.toml` from the Stow `sesh` package and shows windows with a
+preview in wide terminals.
 
 The Bash and Zsh `tmux` wrapper opens SessionX when called without arguments outside tmux. Calls
 with arguments, calls inside tmux, and calls without the SessionX script installed run tmux

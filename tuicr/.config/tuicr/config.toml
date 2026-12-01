@@ -18,7 +18,6 @@ wrap = false
 wrap_style = "flow"
 
 leader = " "
-editor = "nvim"
 comment_vim = true
 comment_tab_width = 2
 

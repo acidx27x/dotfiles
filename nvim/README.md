@@ -1,250 +1,231 @@
 # Neovim
 
-This package deploys `.config/nvim` to Neovim's standard config directory. The package lists select
-Neovim nightly (the 0.13 development line); core setup remains compatible with Neovim 0.12 or newer.
-It uses built-in `vim.pack` for plugin installation, updates, and package registration. Selected
-optional plugins load on first relevant event or mapping.
+This package uses native `vim.pack`. The Brewfile selects Neovim HEAD and Scoop selects
+`versions/neovim-nightly`. Neovim 0.12 runs the base configuration. Native multicursor mappings are
+enabled on 0.13 and newer.
 
 ## Setup
 
-The Homebrew Brewfile uses `brew "neovim", args: ["HEAD"]`, which builds the development branch from
-source. Scoop uses `versions/neovim-nightly`; the `versions` bucket is already declared. Existing
-stable installations need a one-time switch before normal package updates:
+From the repository root on Linux or macOS, preview the package and then deploy it.
 
-```bash
-# Homebrew: replace an existing stable installation.
-brew uninstall neovim
-brew install --HEAD neovim
-# Later development updates:
-brew upgrade --fetch-HEAD neovim
-```
-
-```powershell
-# Scoop: replace an existing stable installation.
-scoop uninstall neovim
-scoop bucket add versions
-scoop install versions/neovim-nightly
-# Later nightly updates:
-scoop update neovim-nightly
-```
-
-Check `nvim --version` after switching. Nightly features and APIs can change between builds. See the
-[upstream 0.13 development notes](https://neovim.io/doc/user/news/).
-
-From the dotfiles repository root:
-
-```bash
+```sh
 ./setup/stow.sh deploy --package nvim --dry-run
 ./setup/stow.sh deploy --package nvim
 ```
 
-Then start Neovim. The first launch installs missing packages through `vim.pack`; review and confirm
-the package prompt. First install and updates require Git and network access. See the
-[plugin inventory](docs/plugins.md) for all 55 repositories (35 eager, 20 optional) and load groups.
-
-The tracked `nvim-pack-lock.json` is deployed with this package. If an older, unlinked copy already
-exists at `~/.config/nvim/nvim-pack-lock.json`, move it aside before restowing `nvim`. Stow can then
-link the current lockfile. Otherwise `vim.pack` may reinstall plugins removed from the package list.
-
-Install `tree-sitter-cli` 0.26.1 or newer through your system package manager before installing or
-updating Tree-sitter parsers. Confirm it is available with `tree-sitter --version`. Install `fzf`
-and `rg` for the picker mappings; fzf-lua uses them for its UI and live grep.
-
-For Git conflict resolution, install `ec` with `brew install ec` or get a binary from
-[ec releases](https://github.com/chojs23/ec/releases). The repository's Windows Scoop setup also
-installs it. To install just ec with Scoop, run this from the dotfiles root:
+On Windows use PowerShell 7 after setting up Scoop and Dotter.
 
 ```powershell
-scoop install .\windows\scoop\manifests\ec.json
+pwsh -NoProfile -File .\setup\dotter.ps1 -Package nvim -WhatIf
+pwsh -NoProfile -File .\setup\dotter.ps1 -Package nvim
 ```
 
-Check `ec --version` from the shell that runs `git mergetool`.
+If switching from stable, use `brew uninstall neovim` followed by `brew install --HEAD neovim`, or
+`scoop uninstall neovim` followed by `scoop install versions/neovim-nightly` with the `versions`
+bucket enabled. Check `nvim --version` after switching. See the [Stow guide](../stow.md) and
+[Windows guide](../windows.md) for bootstrap and recovery.
 
-fzf-lua explicitly uses fzf's dark palette on Windows and Unix, retaining the blue prompt, pink
-pointer, and dark selection background of the Unix picker. File icons are disabled in Windows
-pickers to avoid slow icon processing; Unix pickers use MiniIcons. File previews remain enabled on
-both platforms.
+Start Neovim to install missing locked packages. First install requires Git and network access.
+Install `tree-sitter` CLI 0.26.1 or later, `curl`, `tar` and a C compiler usable by
+`tree-sitter build` for parser installation. Install `fzf` for the pickers, `rg` for live grep and
+project replacement, and `fd` for fast file listing. Run `:TSInstallConfigured` to install the
+configured parsers after adding these tools. For the lockfile and loader details, see
+[architecture](docs/architecture.md).
 
-`<Space>pF` finds files including ignored paths. In file and live grep pickers, `<A-i>` toggles
-ignore rules while `.git` stays excluded. `<C-u>` / `<C-d>` scroll the preview up / down by half a
-page; `<C-b>` / `<C-f>` scroll it by a full page.
+## Local tools
 
-## Find a mapping
+Create `lua/local_paths.lua` under `:echo stdpath('config')`. The enclosing `lua` directory stays
+local to the machine. Return a table of executable paths, for example on Unix:
 
-The [keymap reference](docs/keymaps.md) is the complete searchable list, including LSP,
-buffer-local, plugin UI, and lazy-loaded mappings. Space is the leader. Common mappings:
-
-| Keys                                     | Action                                                            |
-| ---------------------------------------- | ----------------------------------------------------------------- |
-| `<Space>pf` / `<Space>pg`                | Find files / live grep with fzf-lua                               |
-| `<Space>pb`                              | Pick a buffer                                                     |
-| `<Space>bd` / `<Space>bn` / `<Space>bp`  | Delete / next / previous buffer                                   |
-| `<Space>bb` / `]b` / `[b`                | Alternate / next / previous buffer                                |
-| `<Space>sv` / `<Space>sh`                | Vertical / horizontal split                                       |
-| `<Space>sf` / `<Space>st`                | Toggle float/split / move window to a tab                         |
-| `gd` / `grr` / `gri` / `grt` / `<C-s>dc` | LSP definition / references / implementation / type / declaration |
-| `K` / `grn` / `<C-s>ca`                  | LSP hover / rename / code action preview                          |
-| `<Space>wr` / `<Space>ws` / `<Space>wa`  | Search / save sessions / toggle session autosave                  |
-| `<Space>ha` / `<Space>ht`                | Harpoon add / menu                                                |
-| `<Space>tt/tv/th`                        | Terminal in a tab / vertical split / horizontal split             |
-| `]e` / `[e` / `]w` / `[w`                | Next / previous error or warning                                  |
-| `<Space>is` / `<Space>it`                | Convert line or selected lines to spaces / tabs                   |
-| `>` / `<`                                | Leap forward / backward (two-character target)                    |
-| `f/F/t/T` then `;` / `,`                 | One-character Leap motion; repeat / reverse it                    |
-| `<Space>xe/xx/xm/xr/xs`                  | Evaluate / exchange / multiply / replace / sort text              |
-
-`<Space>S` toggles grug-far; Visual `<Space>S` prefills the selected text. Its ripgrep engine
-searches case insensitively from the invocation's cwd and honors the `rg` executable override.
-`<C-s>ca` uses fzf-lua's built-in code-action diff preview. MiniNotify initializes before feature
-modules, wraps messages within 80 columns, and enables built-in LSP progress with upstream defaults.
-Use `<Space>nd` to dismiss notifications and `:lua MiniNotify.show_history()` to read history.
-
-Tiny-cmdline centers the `:` command line using native ui2, with Blink completion following the
-floating window. Search (`/` and `?`) stays at the bottom. It inherits the rounded window border;
-`cmdheight=0` hides the idle command area. Native messages (including `print()` output) appear above
-the statusline and dismiss after three seconds; `:messages` keeps their history. `report=0` enables
-reports even for one-line yanks and changes. MiniStatusline shows `recording @q` beside the mode
-while recording a macro into register `q`, and hides it when recording stops. Pending commands are
-not currently shown in the statusline.
-
-`<Space>pp` searches saved project files for standalone `TODO`, `FIXME`, `ERROR`, `HACK`, `WARN`,
-`NOTE`, `HINT`, and `INFO` markers with fzf-lua and ripgrep. Hidden files are included while ignore
-rules and `.git` exclusion apply. Unsaved and unnamed buffers are excluded. MiniHipatterns keeps its
-in-buffer marker and hex-color highlighting. See the [workflow guide](docs/workflows.md).
-
-MiniBracketed owns buffer, diagnostic, quickfix, and location-list bracket navigation. It also
-provides `[/` / `]/` for comment blocks and `[x` / `]x`, `[f` / `]f`, `[j` / `]j`, `[o` / `]o`, and
-`[y` / `]y` for conflicts, files, jumps, old files, and yank history. See the
-[bracket navigation reference](docs/keymaps.md#bracket-navigation).
-
-MiniClue shows descriptions while typing prefixes. `<Space>pk` opens the configured keymap picker.
-For practical examples of quickfix, terminal windows, splits, buffers, and other built-in Vim tools,
-see the [workflow guide](docs/workflows.md).
-
-## Layout
-
-- `.config/nvim/init.lua` and `lua/core/`: startup, options, core mappings, and shared helpers.
-- `lua/plugins/spec.lua`: centralized native package specs and lazy groups.
-- `lua/plugins/` and `lua/lsp/`: plugin and language-server modules.
-- Feature files with global mappings register those keys at startup and defer plugin setup until the
-  first relevant event or keypress.
-- `lua/dap/`: debugger setup; `after/ftplugin/`: filetype-specific settings.
-- `nvim-pack-lock.json`: locked plugin revisions maintained by `vim.pack`.
-- `docs/`: [workflows](docs/workflows.md), [review](docs/review.md), [plugins](docs/plugins.md), and
-  [keymaps](docs/keymaps.md).
-
-## Plugin management and validation
-
-Use Neovim's native package API; no external plugin manager is used:
-
-```vim
-:lua vim.pack.update()
-:lua vim.pack.update({"nvim-treesitter"})
-:lua vim.pack.update({"blink.cmp"}, {target="lockfile"})
-```
-
-To remove a plugin, remove its specification and configuration, restart Neovim, then run
-`:lua vim.pack.del({"plugin-name"})` with its exact managed name. This removes both its installed
-directory and lockfile entry. Removing only the specification does not uninstall the package.
-
-The package hook runs `:TSUpdate` after updating `nvim-treesitter`. You can also run these checks
-and parser commands manually:
-
-```vim
-:TSInstallConfigured
-:TSUpdate
-:checkhealth
-:messages
-```
-
-`:TSInstallConfigured` adds newly configured parsers, including CMake.
-
-## Workspace sessions
-
-Auto-session restores files, tabs, splits, folds, and working directories when starting `nvim` or
-`nvim .`, and saves the workspace on exit. Sessions use the global cwd shown by `:Cwd`; tab- and
-window-local directories remain part of that workspace. Home, `~/proj`, and `/` are suppressed.
-Launching with file arguments skips automatic restore and save, including `git difftool`. Terminal
-processes are excluded. Saving closes CodeDiff tabs and debugger UI/REPL windows first and preserves
-ordinary source buffers. A running debugger continues after the session saves.
-
-`<Space>wr` opens the fzf-lua session picker with a summary preview. Enter restores a session;
-`Alt+Backspace` deletes the selected session, `Ctrl+s` switches to the alternate session, and
-`Ctrl+y` copies one. `Ctrl+d` retains preview scrolling. `<Space>ws` saves now and `<Space>wa`
-toggles session autosave. See the [workspace workflow](docs/workflows.md#workspace-sessions).
-
-## Formatting
-
-`<Space>cf` formats the current buffer or Visual selection. A manual save formats before writing by
-default; writes from auto-save.nvim do not trigger formatting. C/C++ prefers clangd's formatter and
-uses `clang-format` if clangd cannot format the buffer. Python prefers Ruff LSP formatting, with
-`ruff format` as fallback. Lua and CMake use `stylua` and `gersemi` respectively; other filetypes
-can use LSP formatting.
-
-CMake Visual selections use Gersemi's native `--line-ranges` support. The CMake LSP enables
-completion snippets and file watching for CMake cache and File API updates; its formatter is
-disabled so Gersemi owns formatting. Semantic tokens remain disabled for CMake.
-
-Shared LSP capabilities combine Neovim defaults with Blink's completion capabilities.
-Server-specific roots and callbacks come from nvim-lspconfig. Standalone files use Neovim's default
-support when a server does not require a workspace. LSP folding applies to windows displaying the
-attached buffer, and `<Space>et` preserves the diagnostic virtual-text style when toggling its
-current-line filter.
-
-To disable format-on-save for one project, create `.nvim.json` in its root. Settings are resolved
-for each buffer, so they do not affect other open projects:
-
-```json
-{
-  "formatting": {
-    "format_on_save": false
-  }
+```lua
+return {
+  clangd = "/opt/llvm/bin/clangd",
+  ["clang-format"] = "/opt/llvm/bin/clang-format",
 }
 ```
 
-`format_on_save` defaults to `true`; disabling it leaves `<Space>cf` available. Set
-`filetypes.<filetype>.format_on_save` to override the project-wide setting for a language. Omitted
-values inherit the project-wide setting. For example, disable format-on-save except for C++:
+The config checks the local override before its normal executable names. Supported feature keys
+include `clangd`, `neocmake` (`neocmakelsp`), `ruff`, `ty`, `codelldb`, `ctags`, `rg`,
+`clang-format` and `gersemi`. `rg` overrides project marker search and grug-far. For tools that
+plugins resolve directly, use `PATH`. Use `:checkhealth` and `:ConformInfo` to see availability.
+
+## Shortcuts and workflows
+
+Space is the leader. Pause after a prefix for MiniClue hints. Use `<Space>pk` to search mappings and
+`:verbose nmap {keys}` to identify a mapping in the active buffer. LSP and Gitsigns bindings can
+appear after attachment.
+
+| Keys                                   | Action                                                                                |
+| -------------------------------------- | ------------------------------------------------------------------------------------- |
+| `<Space>sv/sh/sf/st`                   | Vertical split, horizontal split, float/dock, move window to tab                      |
+| `<Space>sH/sJ/sK/sL`                   | Move the split to the left/bottom/top/right edge                                      |
+| `<Space>sx/s=`                         | Exchange splits or equalize sizes                                                     |
+| `<Space>bd/bn/bp/bb`                   | Delete, next, previous or alternate buffer                                            |
+| `<Space>tt/tv/th`                      | Terminal in a tab, vertical or horizontal split                                       |
+| `<Space>ha/ht/hn/hp`, `<Space>h1`–`h4` | Add to Harpoon, open menu, cycle or jump to a slot                                    |
+| `<Space>np/sn`                         | Center the layout or open the Snipe buffer menu                                       |
+| `<Space>ed/et/el/eq`                   | Diagnostics on/off, current-line virtual text/lines, location list                    |
+| `<Space>nd/nh`                         | Dismiss notifications or show their history                                           |
+| `<Space>db/dB/dc/ds/dn/do/dR/dt`       | Debug breakpoint, conditional breakpoint, continue, step into/over/out, restart, REPL |
+| `<Space>d?`                            | Evaluate under the cursor or a nonblank characterwise/linewise selection              |
+| `<Space>fp/fd`                         | Copy the file path or directory                                                       |
+| `<Space>cd/cD/cg`                      | Set window cwd, set tab cwd or inherit the global cwd                                 |
+| `<Space>rc/vc/ns`                      | Edit init.lua, toggle cursor column or clear search highlighting                      |
+
+`:Cwd`, `:Twd` and `:Lwd` show the global, tab and window directories. `:BTab {number}` (or `:btab`)
+puts that buffer in a tab, including unnamed, modified and terminal buffers. In Harpoon's menu,
+`Ctrl+s/h/t` opens the selection vertically, horizontally or in a tab.
+
+### Search and file browsing
+
+`<Space>pf` finds paths. `<Space>pF` includes ignored files. `<Space>pg` runs live grep and accepts
+a nonblank single-line Visual selection. `<Space>pb/pd/ps/pr/ph` opens buffers, diagnostics, command
+history, the previous picker or help. `<Space>p"` browses registers. After `<Space>pl`, press
+`c/d/s/i/r/t/S` for LSP declarations, definitions, document symbols, implementations, references,
+types or workspace symbols.
+
+File and grep pickers use `Alt+i` to toggle ignore rules while keeping `.git` excluded. `Ctrl+u/d`
+scrolls the preview by half a page and `Ctrl+b/f` by a page. `Alt+o` switches the preview between
+top and right. `Alt+l` wraps result rows and `Alt+w` wraps the preview. `Alt+/`, `Alt+z` and `Alt+p`
+open help, toggle fullscreen and toggle the preview.
+
+`<Space>pp` searches saved files in the window cwd for standalone uppercase TODO, FIXME, ERROR,
+HACK, WARN, NOTE, HINT and INFO markers. It includes hidden paths, respects ignore rules and
+excludes `.git`. `<Space>S` toggles grug-far, searches case-insensitively from the invocation's cwd
+and prefills the selection in Visual mode. Review the diff before invoking Replace.
+
+`<Space>of/ot/ov/os` opens cwd in Oil in a float, tab, vertical split or horizontal split. Uppercase
+suffixes start at the current file's directory. `<Space>oh` aliases `<Space>os`. `<Space>mf` opens
+MiniFiles. Inside either explorer, `g~` sets tab cwd and `g` followed by backtick sets
+editing-window cwd. In MiniFiles this uses the focused directory column. In Oil, a bare backtick
+sets the global cwd, and `<Space>fd/fp` copies the directory or entry path. In the file picker,
+`Ctrl+o` reveals the selected file in Oil. Oil's `gf` searches recursively from its displayed
+directory, restoring a floating explorer and cursor on cancellation.
+
+### Workspace sessions
+
+Start `nvim` or `nvim .` from the workspace's global directory. Auto-session saves the layout,
+folds, cursor positions and global/tab/window directories under `stdpath("data")/sessions`. File
+arguments, home and `/` bypass automatic session handling. Explorer-only and Git-message-only
+windows bypass autosaving. Directory and branch changes leave the active session in place. Sessions
+omit terminal processes and live debugger state.
+
+`<Space>ws` saves, `<Space>wa` toggles autosave, and `<Space>wr` opens the session picker. Enter
+saves the current workspace and restores the selected session. Alt+Backspace deletes it, Ctrl+s
+switches to the alternate session, Ctrl+y copies it, and Ctrl+d scrolls its preview. Use
+`:AutoSession restore` for the current directory. Session saves close CodeDiff and debugger UI/REPL
+windows. Source buffers and the running debugger are preserved.
+
+### Git and quickfix
+
+`<Space>gd` reviews the current file with CodeDiff. `<Space>gt/gT` toggles repository review or
+shows staged changes. In CodeDiff use `<Space>ge/gE` to focus/toggle the Explorer and `q` to close a
+view. `:DiffView close` closes every CodeDiff view and clears its scratch buffers. CodeDiff serves
+as a review view. Stage or resolve changes through Gitsigns, Lazygit or Git.
+
+`<Space>gid` toggles an inline diff against the index and `<Space>gP` previews one hunk inline. `]c`
+/ `[c` navigate hunks. `<Space>gs/gr` stages/resets a hunk and uppercase suffixes apply to the
+buffer. `<Space>gq/gQ` fills quickfix from the current buffer or every buffer. Review matches in
+`:copen` before using `:cfdo %s/old/new/ge | update`. Inside quickfix or the location list,
+`<Space>es/ec/ew` filters by severity, shows source context or toggles wrapping. Filter and context
+actions create a new list history entry.
+
+With the Git package deployed, `git difftool` opens `nvimdiff`. Use `git mergetool` with `ec` on
+`PATH` for regular file conflicts. In ec, `n/p` moves between blocks, `o/t/b` takes ours, theirs or
+both, and `e` opens the editor. Resolve every block, write with `w`, then quit with `q`. The Git
+launcher handles standard seven-character conflict markers. Resolve custom-width markers manually or
+choose a different mergetool. Install ec with `brew install ec`, the Windows Scoop bundle, or the
+releases page. [ec releases](https://github.com/chojs23/ec/releases)
+
+### Editing and navigation
+
+- `>` and `<` start two-character Leap searches. Enter the target label even for one match. Use
+  `f/b` to cycle after jumping. `f/F/t/T` search one character within the visible window and `;` /
+  `,` repeat or reverse that search.
+- `n/N` and `Ctrl+d/u` center the window after moving. MiniBracketed owns buffer, quickfix,
+  location-list and diagnostic navigation with `[b/q/l/d` and `]b/q/l/d`. It also provides `[/` /
+  `]/` for comment blocks and suffixes `x/f/j/o/y` for conflicts, files, jumps, old files and yank
+  history. `[e/w` and `]e/w` filter diagnostics to errors or warnings.
+- `Ctrl+h/j/k/l` moves text with MiniMove. `S/J` splits/joins structured lines. `sa/sd/sr`
+  adds/deletes/replaces surroundings, `sf/sF` finds and `sh` highlights them.
+  `<Space>xe/xx/xm/xr/xs` evaluates, exchanges, multiplies, replaces or sorts text. Sort a linewise
+  Visual selection to sort whole lines and keep them selected.
+- `<Space>is/it` converts leading indentation on the line or selection and sets buffer options.
+  `<Space>fu` converts the file to Unix line endings in Normal mode and removes literal trailing CR
+  from selected lines in Visual mode. `<Space>fe` saves or reopens with a chosen encoding, prompting
+  before discarding unsaved changes. `<Space>fl` saves with chosen line endings.
+- `<Space>tw` trims trailing whitespace and final blank lines. `<Space>ast/vw` toggles autosave or
+  visible whitespace. Manual saves and autosaves trim final blank lines in normal text buffers.
+- `gnn` starts node selection. In Visual mode, `grn/grc` grows to a parent and `grm` shrinks to a
+  child. The mappings support counts and fall back to LSP selection without a parser. On Neovim
+  0.13+, Visual `Q` adds cursors on selected lines. In Normal mode `Q` toggles a cursor at the
+  current position. `q=` toggles follow mode, `[m` / `]m` moves between cursors, `<Space>mc` clears
+  the group and `gQ` restores it. Use `zq*` for occurrences of the word under the cursor and `gv` to
+  select the matches.
+- Insert `Ctrl+Space` opens completion or toggles its docs. `Ctrl+g s` lists snippets and `Ctrl+y`
+  accepts a result. Tab and Shift+Tab move between snippet placeholders. Ghost text clears after
+  cursor-only movement. Tiny-cmdline centers `:`; search stays below the buffer.
+- In an LSP buffer, `gd` goes to the definition, `gpd/gpy/gpc/gpr/gpi` opens a preview and `gpq`
+  closes them. `Ctrl+s ca` previews code actions. `Ctrl+s l/L` toggles buffer/global inlay hints,
+  and `Ctrl+s u/U` toggles local/global symbol usage. Native `gr*` LSP mappings are available.
+- `:CTags lang=C++ exclude=generated` writes `.tags` asynchronously in the invocation cwd. It also
+  excludes `build`, `dist` and `run` and reports the subprocess result.
+
+### Multiplexers and clipboard
+
+In Normal mode, `Alt+h/j/k/l` moves through editor splits into adjacent mux panes and `Alt+arrows`
+resizes. Movement stops at the outer edge. Zellij movement stays within the tab. Compare the
+[tmux notes](../tmux/README.md) and [Zellij integration](../zellij/README.md#neovim-integration) for
+the outer key handlers.
+
+Inside tmux, yanks send OSC 52 writes to the terminal and update tmux's paste buffer. Normal-mode
+paste reads the tmux buffer. Use the terminal's paste shortcut for text from another desktop app.
+SSH outside tmux uses Neovim's OSC 52 provider. When the terminal can write but cannot read OSC 52
+clipboard contents, paste with the terminal shortcut in Insert mode.
+
+## Formatting
+
+`<Space>cf` formats the buffer or Visual selection. Manual saves format by default. Autosaves skip
+formatting. C/C++ prefers clangd with clang-format as fallback, Python prefers Ruff's LSP with
+`ruff format` as fallback, and CMake and Lua use Gersemi and StyLua.
+
+Put `.nvim.json` in the project directory. Each named buffer uses the closest ancestor file. This
+example turns off format-on-save except for C++ and formats that filetype with clang-format alone.
 
 ```json
 {
   "formatting": {
     "format_on_save": false,
     "filetypes": {
-      "cpp": { "format_on_save": true }
+      "cpp": {
+        "format_on_save": true,
+        "formatters": ["clang-format"],
+        "lsp_format": "never"
+      }
     }
   }
 }
 ```
 
-To disable only one language, leave the project-wide setting enabled and set that filetype's
-`format_on_save` to `false`. These overrides also apply only to manual saves.
+A `formatters` array replaces the default formatter list. An empty array opts out of external
+formatters. A malformed array produces a warning and keeps the default list. Use `lsp_client` to
+limit LSP formatting to one client, or `lsp_format` to control when to use LSP. Manual formatting
+remains available when format-on-save is off. Associate the repo-owned schema with `.nvim.json` in
+your editor, or set `"$schema"` to its path.
+[Project settings schema](../setup/schemas/nvim-settings.schema.json)
 
-A filetype's `formatters` list replaces the global list. Set `lsp_format` to a Conform mode such as
-`never`, `fallback`, or `prefer` to control LSP use. Set `lsp_client` to an LSP name to restrict
-formatting to that client. Define additional external formatters and executable paths in
-`lua/plugins/conform-nvim-config.lua`; use `:ConformInfo` to inspect availability.
+## Recovery and verification
 
-Useful command-line checks:
-
-```bash
-nvim --version
-nvim --headless '+lua print(vim.inspect(vim.pack.get()))' +qa
-nvim --startuptime /tmp/nvim-startup.log +qa
-```
-
-These checks use the live installation. `vim.pack` can update `nvim-pack-lock.json` during startup
-when installed package directories differ from the spec; use a disposable XDG config/data copy for
-an audit that must leave the tracked lockfile untouched. See the [dated review](docs/review.md).
-
-External language servers, search tools, CodeLLDB, CTags, and parser build tools are checked when
-their features are first used. Missing required tools stop that action with one error. Conform
-checks formatter availability and can fall back to LSP formatting. Configure executable paths in
-`lua/local_paths.lua` when a tool is outside `PATH`. A valid override takes priority; otherwise the
-first executable candidate is used. For example, CTags tries `ctags-universal` then `ctags`. Blink,
-fzf-lua, and Tree-sitter invoke fixed command names, so their checks use the names those plugins
-call. Parser installation requires `curl`.
-
-If startup fails, try `nvim --clean`, inspect `:messages`, and run `:checkhealth`. For a missing
-lazy-loaded feature, inspect `:verbose nmap <keys>` and confirm its package is in
-`nvim-pack-lock.json`.
+- If deployment conflicts with an older standalone `nvim-pack-lock.json`, move the older file aside
+  and redeploy or restow `nvim`. `vim.pack` uses the linked lockfile for missing packages.
+- On startup trouble, compare with `nvim --clean` and inspect `:messages` and `:checkhealth`. For a
+  missing binding, check `:verbose nmap {keys}` in the affected buffer and review the corresponding
+  entry in the lockfile. Use `:ConformInfo` or `:checkhealth vim.lsp` for formatters and language
+  servers.
+- To restore an installed plugin to its locked revision, use
+  `:lua vim.pack.update({"plugin-name"}, {target="lockfile"})` and restart. For maintenance, stage
+  the locked revisions in disposable XDG directories and use the checks in the architecture doc.
+  [Loader and verification notes](docs/architecture.md)
+- For the project settings regression, run `nvim --clean -l setup/tests/nvim-formatting.Tests.lua`
+  from the repository root. See current platform and provider limitations in the
+  [maintenance audit](docs/maintenance-audit.md).

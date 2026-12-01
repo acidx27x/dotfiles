@@ -27,10 +27,8 @@ subset of Bash and Zsh features; do not assume full parity is required.
   target, determine whether the target directory must remain a real directory instead of a folded
   symlink. A `.gitignore` does not prevent applications from writing through a folded directory link
   into the repository.
-- If the folding requirement changes, update the `--no-folding` package list, rationale, and
-  applicable command examples in `stow.md`. Keep setup scripts that invoke Stow consistent with that
-  documentation.
-- Do not require `--no-folding` merely because a package contains static tracked configuration.
+- The Stow wrapper uses `--no-folding` for every package. Check the deployed directory and file
+  links in a disposable home and update the local-file guidance in `stow.md` if paths change.
 - PowerShell is deployed through the Windows Dotter package mapping in `windows/dotter/global.toml`.
   Keep its profile link and `.config/powershell` mapping consistent with `windows.md`.
 
@@ -69,6 +67,10 @@ subset of Bash and Zsh features; do not assume full parity is required.
   Guard or avoid features introduced in later Bash releases.
 - Prefer `[[ ... ]]` for tests. Quote parameter expansions used as command arguments.
 - Declare function variables with `local`; use `local -a` and `"${array[@]}"` for arrays.
+- Separate `local` or `export` declarations from fallible command substitutions so the assignment
+  preserves their exit status. Check critical operations explicitly inside helpers called from
+  conditions, where Bash can suppress `errexit`. See
+  [Shell Scripting, Portability & Safety](https://github.com/fmind/dot/blob/main/skills/shell/SKILL.md).
 - Use `printf` for output. Send diagnostics to stderr with `printf '...' >&2`.
 - Use `FUNCNAME` for current/calling function names and `BASH_SOURCE` for source-file names.
 - Use `builtin` or `command` only when intentionally bypassing an alias, function, or wrapper.
@@ -92,10 +94,16 @@ subset of Bash and Zsh features; do not assume full parity is required.
 - Prefix a command with `command` when intentionally bypassing an alias or wrapper, such as
   `command rm`, `command mv`, or `command cat`.
 - Prefer native command, function, alias, and builtin maps over emulating Bash discovery mechanisms.
+- Put startup changes in the file that runs in the intended sessions. `.zshenv` loads for login,
+  interactive, and non-interactive shells by default, `.zprofile` for login shells, and `.zshrc` for
+  interactive shells. Exercise the affected modes with a disposable `ZDOTDIR`. See the
+  [Zsh skill](https://github.com/alisonaquinas/llm-shared-skills/blob/main/skills/zsh/SKILL.md) and
+  [startup file order](https://zsh.sourceforge.io/Doc/Release/Files.html#Startup_002fShutdown-Files).
 
 ## PowerShell conventions
 
-- Target PowerShell 7. The standard `Microsoft.PowerShell_profile.ps1` dot-sources
+- Target PowerShell 7 for the deployed profile. The standalone Scoop bootstrap must also run under
+  Windows PowerShell 5.1. The standard `Microsoft.PowerShell_profile.ps1` dot-sources
   `~/.config/powershell/profile.ps1`, which loads `utils.ps1`, `env.ps1`, and `functions.ps1` before
   interactive `conf.d` and `conf.local.d` modules.
 - Name functions with approved verbs (`Get-Verb`) and singular, descriptive nouns in PascalCase,
@@ -118,6 +126,13 @@ subset of Bash and Zsh features; do not assume full parity is required.
   optional modules. Preserve native PowerShell completion and the existing PSFzf/Atuin key bindings.
 - Forward function arguments with `@args` where the existing wrapper accepts arbitrary arguments.
   Use `-LiteralPath` for user-controlled filesystem paths when the command supports it.
+- Check `$LASTEXITCODE` immediately after a native command when the next action depends on its
+  success. Use `-ErrorAction Stop` on a cmdlet when a surrounding `catch` should handle its
+  non-terminating errors. Preserve existing `ShouldProcess` behavior and verify that `-WhatIf`
+  leaves persistent state untouched. See
+  [PowerShell error handling](https://github.com/alexandair/powershell-skills/blob/main/skills/powershell-error-handling/SKILL.md)
+  and
+  [code review](https://github.com/alexandair/powershell-skills/blob/main/skills/powershell-code-review/SKILL.md).
 - Keep Windows-specific environment paths and hooks in PowerShell modules. Port Unix/WSL helpers
   only when the requested feature has a native Windows use.
 
@@ -136,10 +151,20 @@ subset of Bash and Zsh features; do not assume full parity is required.
 
 ## Validation
 
+- For standalone installers and deployment scripts, use a disposable target, put a space in a
+  fixture path, simulate a failure, and retry through the same entrypoint. Check the resulting files
+  and links after both runs. For sourced profiles, launch an isolated shell and check the caller's
+  options, load order and local overrides. Strict options in a sourced file affect the interactive
+  caller. See
+  [Bash defensive patterns](https://github.com/wshobson/agents/blob/main/plugins/shell-scripting/skills/bash-defensive-patterns/SKILL.md).
+- For a shared binding, trace which terminal or multiplexer handles it before it reaches the shell
+  or editor. Capture the exact picker action and the arguments its selected command receives.
 - Run `bash -n` on every modified Bash file.
 - Run targeted ShellCheck checks on modified Bash files when ShellCheck is available. Distinguish
   intentional existing warnings about dynamic sources and exports from new warnings.
 - Run `zsh -n` on every modified Zsh file when Zsh is available; report when it is skipped.
+- For Zsh widget or vi-mode binding changes, inspect affected `viins` and `vicmd` entries with
+  `bindkey -M` after startup, then exercise the widget in a terminal.
 - Parse modified PowerShell files with PowerShell 7 and check formatting through the configured
   dprint PowerShell formatter when its dependencies are available; report unavailable checks.
 - For PowerShell naming or parameter changes, run targeted PSScriptAnalyzer checks such as

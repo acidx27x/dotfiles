@@ -358,6 +358,24 @@ for action in restow undeploy; do
   done
 done
 
+# Codex setup uses a scoped restow in homes that already contain regular files.
+new_fixture
+cp -R -- "$SOURCE_ROOT/codex" "$FIXTURE_ROOT/codex"
+mkdir -p "$TARGET_HOME/.codex"
+printf 'local profile\n' >"$TARGET_HOME/.profile"
+printf 'local Codex settings\n' >"$TARGET_HOME/.codex/config.toml"
+snapshot_tree "$TARGET_HOME" "$FIXTURE_ROOT" >"$TEST_ROOT/before.snapshot"
+run_wrapper restow --package codex --dry-run
+assert_unchanged "$TEST_ROOT/before.snapshot" "$TARGET_HOME" "$FIXTURE_ROOT"
+snapshot_tree "$TARGET_HOME/.profile" "$TARGET_HOME/.codex/config.toml" "$FIXTURE_ROOT" \
+  >"$TEST_ROOT/local-files.snapshot"
+for _ in fresh repeat; do
+  run_wrapper restow --package codex
+  assert_symlink_to "$FIXTURE_ROOT/codex/.codex/AGENTS.md" "$TARGET_HOME/.codex/AGENTS.md"
+  assert_unchanged "$TEST_ROOT/local-files.snapshot" \
+    "$TARGET_HOME/.profile" "$TARGET_HOME/.codex/config.toml" "$FIXTURE_ROOT"
+done
+
 # Local ignore files replace the global rules, including macOS metadata exclusions.
 new_fixture
 cp -- "$SOURCE_ROOT/codex/.stow-local-ignore" "$FIXTURE_ROOT/beta/.stow-local-ignore"
@@ -414,7 +432,7 @@ package StowProtectedDir;
 use Errno qw(EPERM EIO);
 BEGIN {
   *CORE::GLOBAL::opendir = sub (*$) {
-    if ($_[1] eq '.Trash') {
+    if ($_[1] eq $ENV{STOW_TEST_DIRECTORY}) {
       $! = $ENV{STOW_TEST_ERRNO} eq 'EPERM' ? EPERM : EIO;
       return 0;
     }
@@ -423,15 +441,49 @@ BEGIN {
 }
 1;
 PERL
-PERL5LIB="$TEST_ROOT/perl-modules" PERL5OPT=-MStowProtectedDir STOW_TEST_ERRNO=EPERM \
-  run_wrapper restow --package alpha,beta
+PERL5LIB="$TEST_ROOT/perl-modules" PERL5OPT=-MStowProtectedDir \
+  STOW_TEST_DIRECTORY=.Trash STOW_TEST_ERRNO=EPERM run_wrapper restow --package alpha,beta
 rg -q 'skipping unreadable target directory .Trash' "$TEST_ROOT/operation.log" ||
   fail 'macOS privacy denial was not reported.'
 snapshot_tree "$TARGET_HOME" "$FIXTURE_ROOT" >"$TEST_ROOT/before.snapshot"
 assert_fails 'cannot read directory: .Trash' \
   env PERL5LIB="$TEST_ROOT/perl-modules" PERL5OPT=-MStowProtectedDir \
-  STOW_TEST_ERRNO=EIO HOME="$TARGET_HOME" "$WRAPPER" restow --package alpha,beta
+  STOW_TEST_DIRECTORY=.Trash STOW_TEST_ERRNO=EIO \
+  HOME="$TARGET_HOME" "$WRAPPER" restow --package alpha,beta
 assert_unchanged "$TEST_ROOT/before.snapshot" "$TARGET_HOME" "$FIXTURE_ROOT"
+
+# Stow must prune macOS app group data before opening it, even with a local ignore list.
+new_fixture
+cp -- "$SOURCE_ROOT/codex/.stow-local-ignore" "$FIXTURE_ROOT/beta/.stow-local-ignore"
+group_dir='Library/Group Containers'
+mkdir -p "$TARGET_HOME/$group_dir/group.com.apple.mail" "$FIXTURE_ROOT/beta/Library/Preferences"
+printf 'app data\n' >"$TARGET_HOME/$group_dir/group.com.apple.mail/data"
+printf 'managed preference\n' >"$FIXTURE_ROOT/beta/Library/Preferences/example"
+run_wrapper deploy --package beta
+mv -- "$FIXTURE_ROOT/beta/Library/Preferences/example" \
+  "$FIXTURE_ROOT/beta/Library/Preferences/renamed"
+mkdir -p "$FIXTURE_ROOT/beta/$group_dir"
+printf 'package entry\n' >"$FIXTURE_ROOT/beta/$group_dir/example"
+snapshot_tree "$TARGET_HOME/$group_dir" "$FIXTURE_ROOT" >"$TEST_ROOT/group-containers.snapshot"
+
+fake_uname="$TEST_ROOT/repository with spaces/setup/fake-bin/uname"
+printf '#!/bin/sh\nprintf "Darwin\\n"\n' >"$fake_uname"
+for action in restow undeploy; do
+  PERL5LIB="$TEST_ROOT/perl-modules" PERL5OPT=-MStowProtectedDir \
+    STOW_TEST_DIRECTORY="$group_dir" STOW_TEST_ERRNO=EIO run_wrapper "$action" --package beta
+  if [[ "$action" == restow ]]; then
+    assert_symlink_to "$FIXTURE_ROOT/beta/Library/Preferences/renamed" \
+      "$TARGET_HOME/Library/Preferences/renamed"
+  fi
+  assert_absent "$TARGET_HOME/Library/Preferences/example"
+  assert_unchanged "$TEST_ROOT/group-containers.snapshot" "$TARGET_HOME/$group_dir" "$FIXTURE_ROOT"
+done
+assert_absent "$TARGET_HOME/Library/Preferences/renamed"
+printf '#!/bin/sh\nprintf "Linux\\n"\n' >"$fake_uname"
+assert_fails 'cannot read directory: Library/Group Containers' \
+  env PERL5LIB="$TEST_ROOT/perl-modules" PERL5OPT=-MStowProtectedDir \
+  STOW_TEST_DIRECTORY="$group_dir" STOW_TEST_ERRNO=EIO \
+  HOME="$TARGET_HOME" "$WRAPPER" restow --package beta
 
 for action in deploy restow undeploy; do
   for conflict in file relative-link absolute-link live-link mismatched-link; do
@@ -622,5 +674,27 @@ rg -q 'Stow apply failed with exit status 13' "$TEST_ROOT/failure.log" ||
 if rg -q 'Stow operation complete' "$TEST_ROOT/failure.log"; then
   fail 'A partial application printed successful completion.'
 fi
+run_wrapper deploy --package alpha
+assert_symlink_to "$FIXTURE_ROOT/alpha/zzz" "$TARGET_HOME/zzz"
+
+new_fixture
+nvim_source="$FIXTURE_ROOT/nvim/.config/nvim"
+nvim_target="$TARGET_HOME/.config/nvim"
+mkdir -p "$nvim_source/lua" "$nvim_target/lua"
+printf 'return {}\n' >"$nvim_source/init.lua"
+printf 'return {}\n' >"$nvim_source/lua/local_paths.lua"
+printf 'return { local_tool = "machine" }\n' >"$nvim_target/lua/local_paths.lua"
+snapshot_tree "$nvim_source/lua/local_paths.lua" "$nvim_target/lua/local_paths.lua" \
+  >"$TEST_ROOT/local-paths.snapshot"
+run_wrapper deploy --package nvim --dry-run
+assert_absent "$nvim_target/init.lua"
+run_wrapper deploy --package nvim
+run_wrapper deploy --package nvim
+assert_symlink_to "$nvim_source/init.lua" "$nvim_target/init.lua"
+run_wrapper restow --package nvim
+run_wrapper undeploy --package nvim
+assert_absent "$nvim_target/init.lua"
+assert_unchanged "$TEST_ROOT/local-paths.snapshot" \
+  "$nvim_source/lua/local_paths.lua" "$nvim_target/lua/local_paths.lua"
 
 printf '[PASS] GNU Stow wrapper regression tests completed.\n'

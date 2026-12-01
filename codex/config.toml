@@ -116,6 +116,7 @@ glob_scan_max_depth = 5
 "." = "write"
 ".git" = "write"
 ".codex" = "write"
+".agents" = "write"
 
 # Deny specific sensitive filenames while keeping examples and source files readable.
 "**/.env" = "deny"

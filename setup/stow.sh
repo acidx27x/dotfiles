@@ -215,9 +215,12 @@ add_package() {
     )"
   fi
 
-  for package_name in "${SELECTED_PACKAGES[@]}"; do
-    [[ "$candidate" == "$package_name" ]] && return
-  done
+  # Bash 3.2 with nounset cannot expand an empty array.
+  if ((${#SELECTED_PACKAGES[@]})); then
+    for package_name in "${SELECTED_PACKAGES[@]}"; do
+      [[ "$candidate" == "$package_name" ]] && return
+    done
+  fi
   SELECTED_PACKAGES+=("$candidate")
 }
 
@@ -297,10 +300,13 @@ resolve_selection() {
     PROFILE_SPECIFIED=true
   fi
 
-  for group in "${PACKAGE_GROUPS[@]}"; do
-    resolve_package_group "$group"
-  done
-  [[ "$PROFILE_SPECIFIED" == "false" ]] || resolve_profile "$PROFILE"
+  if [[ "$PROFILE_SPECIFIED" == "true" ]]; then
+    resolve_profile "$PROFILE"
+  elif ((${#PACKAGE_GROUPS[@]})); then
+    for group in "${PACKAGE_GROUPS[@]}"; do
+      resolve_package_group "$group"
+    done
+  fi
 
   ((${#SELECTED_PACKAGES[@]} > 0)) ||
     die_usage "$ACTION requires --package or --profile. Use --all to remove everything."
@@ -318,6 +324,10 @@ run_stow() {
     --verbose
   )
   [[ "$simulate" == "true" ]] && command_args+=(--simulate)
+  if [[ "$PLATFORM" == "macos" ]]; then
+    # Prune macOS app group data even when a package supplies its own ignore file.
+    command_args+=('--ignore=^Library/Group Containers$')
+  fi
 
   if [[ "$REPLACE" == "true" ]]; then
     command_args+=(--delete)
@@ -349,21 +359,52 @@ use strict;
 use warnings;
 use Errno ();
 
+# The CLI is importable (also used by Stow's own tests) and supplies its library
+# paths and option/ignore handling. Do not fall back to the unscoped planner.
+my $stow_cli = shift @ARGV;
+require $stow_cli;
+my $legacy_stow = Stow->can('unstow_node_orig');
+
 {
   package Dotfiles::Stow;
   our @ISA = ('Stow');
 
-  sub unstow_contents {
-    my ($self, $package, $source, $target) = @_;
+  sub skip_unreadable_target {
+    my ($self, $target) = @_;
     # macOS privacy controls can deny access even when mode bits allow reading.
     if (opendir my $dir, $target) {
       closedir $dir;
     }
     elsif ($! == Errno::EACCES() || $! == Errno::EPERM()) {
       warn "WARNING: skipping unreadable target directory $target ($!)\n";
-      return;
+      return 1;
     }
+    return 0;
+  }
+
+  sub unstow_contents {
+    my ($self, $package, $source, $target) = @_;
+    return if $self->skip_unreadable_target($target);
     $self->SUPER::unstow_contents($package, $source, $target);
+  }
+
+  # Stow 2.3.1 uses separate compat hooks for target traversal.
+  sub unstow_contents_orig {
+    my ($self, $root, $package, $target) = @_;
+    return if $self->skip_unreadable_target($target);
+    $self->SUPER::unstow_contents_orig($root, $package, $target);
+  }
+
+  sub unstow_node_orig {
+    my ($self, $root, $package, $target) = @_;
+    if ($self->is_a_link($target)) {
+      return unless $self->link_owner($target) eq $package;
+    }
+    else {
+      # Only directories need traversal. The stow phase checks for file conflicts.
+      return unless !-l $target && -d $target;
+    }
+    $self->SUPER::unstow_node_orig($root, $package, $target);
   }
 
   sub link_owner {
@@ -382,7 +423,9 @@ use Errno ();
   }
 
   sub stow_node {
-    my ($self, $root, $package, $source, $target) = @_;
+    my ($self, $root, $package, $first_path, $second_path) = @_;
+    # Stow 2.3.1 passes the target before the source.
+    my $target = $legacy_stow ? $first_path : $second_path;
     if ($self->is_a_link($target)) {
       my $owner = $self->link_owner($target);
       unless ($self->{operation_packages}{$owner}) {
@@ -391,14 +434,10 @@ use Errno ();
         return;
       }
     }
-    $self->SUPER::stow_node($root, $package, $source, $target);
+    $self->SUPER::stow_node($root, $package, $first_path, $second_path);
   }
 }
 
-# The CLI is importable (also used by Stow's own tests) and supplies its library
-# paths and option/ignore handling. Do not fall back to the unscoped planner.
-my $stow_cli = shift @ARGV;
-require $stow_cli;
 my ($options, $remove, $install) = main::process_options();
 
 # Target traversal finds links beneath source directories which no longer exist.

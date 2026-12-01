@@ -287,11 +287,11 @@ _fzf_get_path_using_fd() {
 
   toggle_bind="ctrl-s:transform:
     if [[ \$FZF_PROMPT == 'Files> ' ]]; then
-      print -f '%s%s\n' \
+      printf '%s%s\n' \
         'change-prompt(Directories> )+' \
         'reload($_fzf_fd_command --type directory $fd_reload_options)'
     else
-      print -f '%s%s\n' \
+      printf '%s%s\n' \
         'change-prompt(Files> )+' \
         'reload($_fzf_fd_command --type file $fd_reload_options)'
     fi

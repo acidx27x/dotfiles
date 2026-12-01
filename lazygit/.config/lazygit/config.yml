@@ -2,9 +2,6 @@
 notARepository: prompt
 promptToReturnFromSubprocess: true
 
-os:
-  editPreset: nvim
-
 git:
   remoteBranchSortOrder: alphabetical
 

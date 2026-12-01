@@ -213,10 +213,7 @@ main() {
   mkdir -p "$codex_home_dir"
 
   log_info "Checking the Codex Stow package for conflicts."
-  (
-    cd -- "$dotfiles_root"
-    stow --restow --simulate --verbose --no-folding --target="$HOME" codex
-  )
+  "$script_dir/stow.sh" restow --package codex --dry-run
 
   if [[ "$system_action" == "none" ]]; then
     log_info "Portable base config is already current: $system_config"
@@ -233,10 +230,7 @@ main() {
   fi
 
   log_info "Restowing the Codex package into $HOME."
-  (
-    cd -- "$dotfiles_root"
-    stow --restow --verbose --no-folding --target="$HOME" codex
-  )
+  "$script_dir/stow.sh" restow --package codex
 
   mkdir -p "$roles_target"
   for source in "$roles_source/"*.toml; do

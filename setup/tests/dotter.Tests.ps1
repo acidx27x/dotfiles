@@ -521,6 +521,39 @@ default_target_type = "symbolic"
   Assert-True ($env:DOTFILES_TEST_BAT_WRITES -eq '3') 'Bat environment writes were unexpected.'
   & $fixtureWrapper -Action Undeploy -All *> $null
   Assert-State $fixtureState @()
+
+  # Protect the machine-local Neovim override if the repository contains a copy.
+  $nvimMappings = [regex]::Match(
+    (Get-Content -LiteralPath $mappingPath -Raw),
+    '(?ms)^\[nvim\.files\]\r?\n.*?(?=^\[|\z)'
+  ).Value
+  [System.IO.File]::WriteAllText(
+    $fixtureGlobal,
+    (@('[settings]', 'default_target_type = "symbolic"', $nvimMappings) -join "`n")
+  )
+  $nvimSource = Join-Path $fixtureRoot 'nvim/.config/nvim'
+  $nvimDirectories = @('after', 'lua/core', 'lua/colorscheme', 'lua/dap', 'lua/lsp', 'lua/plugins')
+  foreach ($directory in $nvimDirectories) {
+    [System.IO.Directory]::CreateDirectory((Join-Path $nvimSource $directory)) | Out-Null
+  }
+  [System.IO.File]::WriteAllText((Join-Path $nvimSource 'init.lua'), 'return {}')
+  [System.IO.File]::WriteAllText((Join-Path $nvimSource 'nvim-pack-lock.json'), '{}')
+  [System.IO.File]::WriteAllText((Join-Path $nvimSource 'lua/local_paths.lua'), 'source copy')
+  $localOverride = Join-Path $fixtureLocal 'nvim/lua/local_paths.lua'
+  [System.IO.Directory]::CreateDirectory((Split-Path $localOverride -Parent)) | Out-Null
+  [System.IO.File]::WriteAllText($localOverride, 'target copy')
+  $nvimInit = Join-Path $fixtureLocal 'nvim/init.lua'
+  & $fixtureWrapper -Package nvim -WhatIf *> $null
+  Assert-True (-not (Test-Path -LiteralPath $nvimInit)) 'Neovim preview created a link.'
+  & $fixtureWrapper -Package nvim *> $null
+  Assert-True ((Get-Item -LiteralPath $nvimInit).LinkType -eq 'SymbolicLink') `
+    'Neovim init was not linked.'
+  & $fixtureWrapper -Action Restow -Package nvim *> $null
+  & $fixtureWrapper -Action Undeploy -Package nvim *> $null
+  Assert-True (-not (Test-Path -LiteralPath $nvimInit)) 'Neovim undeploy retained a managed link.'
+  Assert-True ((Get-Content -LiteralPath $localOverride -Raw) -ceq 'target copy') `
+    'Neovim deployment changed the local override.'
+
   $env:LOCALAPPDATA = Join-Path $testRoot 'Local'
 
   & $wrapper -Action Deploy -Package lazygit -WhatIf *> $null

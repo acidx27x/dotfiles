@@ -35,23 +35,14 @@ language-specific config such as `llvm/.clang-format`.
 
 ## Scoped formatting workflow
 
-When asked to format the repository or a set of folders:
-
-1. Determine the requested scope and check its current status before writing. Preserve unrelated
-   working-tree changes.
-2. Use `dprint check <folder>` to check a folder and `dprint fmt <folder>` to format it. Never run
-   an unscoped `dprint fmt` for a folder-by-folder request.
-3. Format one top-level package/folder per batch. After each batch, report the exact scope and
-   validation results, then wait for the user's commit/continue instruction before formatting the
-   next batch.
-4. If dprint delegates a language to another tool, verify that tool is available and honor its
-   configuration. For shell files, use `shfmt -d` to check formatting and `bash -n` or `zsh -n` for
-   syntax validation when the relevant shell is installed. For PowerShell, use the configured dprint
-   exec formatter when `pwsh` and PSScriptAnalyzer are available.
-5. Run `git diff --check` on the changed scope and review the diff. Report limitations such as a
-   missing formatter, failed plugin download, or files excluded by configuration instead of claiming
-   the whole scope passed.
-
-Formatting is mechanical only: do not mix behavior changes into a formatting batch. When a
-formatter's version changes output, format and validate only the current authorized scope, then stop
-for review/commit before proceeding.
+1. Check the working tree and select only requested files covered by `.dprint.jsonc`. Group
+   independent formatting requests by package when the user asks for separate reviews or commits.
+2. For implementation work, run the behavior checks and resolve review findings first. Verify the
+   changed documentation against the actual command parser and disposable examples. Check links to
+   moved files and sections. See
+   [Canonical's documentation verification skill](https://github.com/canonical/kernel-docs/blob/main/.github/skills/documentation-verify/SKILL.md).
+3. Run `dprint fmt` and `dprint check` with the explicit changed paths. When checking a whole
+   package on request, pass its directory. For shell changes also use `bash -n` or `zsh -n` and run
+   affected workflows. For PowerShell use the configured exec formatter.
+4. Review the final diff, run `git diff --check` and report any unavailable formatter or excluded
+   file separately from successful checks.

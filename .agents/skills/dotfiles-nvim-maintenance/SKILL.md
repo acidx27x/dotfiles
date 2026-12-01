@@ -1,13 +1,41 @@
 ---
 name: dotfiles-nvim-maintenance
 description: >-
-  Audit, maintain, or upgrade this repository's Neovim configuration for explicit
-  maintenance, audit, or upgrade requests. Use for upkeep of packages, loading behavior,
-  dependencies, workflows, and health reports. Routine configuration edits use existing
-  repository guidance; do not apply this skill to unrelated repositories.
+  Edit, review, audit, or upgrade this repository's Neovim configuration. Use for Lua and
+  Neovim APIs, autocmds, mappings, plugin callbacks, native package loading, and health checks.
 ---
 
 # Dotfiles Neovim maintenance
+
+For routine edits, use the Lua guidance below and exercise the affected entrypoint. Continue to the
+maintenance workflow for requested audits, upgrades, removals, or changes to plugin loading.
+
+## Edit Lua and use Neovim APIs
+
+- Write for Neovim's Lua 5.1 interface. Use the installed `:help` for the API, option, or event and
+  check compatibility with the minimum version documented in the
+  [Neovim README](../../../nvim/README.md). Keep newer features behind the existing version gate or
+  a focused feature check.
+- Match autocmds and mappings to the intended buffer, window, or global scope. Use `args.buf` for
+  buffer events and a named augroup when the module owns the registrations. If an event carries the
+  target window or buffer, take it from the event before scheduling work.
+- Capture any needed buffer, window, and cwd before starting deferred work. In the callback, recheck
+  handles with `nvim_buf_is_valid()` and `nvim_win_is_valid()` as applicable. Check that the buffer
+  is loaded before accessing its text and that a valid window still shows the intended buffer when
+  the action depends on that. Schedule editor API calls from fast callbacks with `vim.schedule()` or
+  `vim.schedule_wrap()`.
+- For an ordinary external command, prefer `vim.system()` with an argument list. Reuse `core.tools`
+  for config-owned executable overrides and check the result before updating editor state.
+- Exercise the triggering event, command, or mapping in a disposable Neovim session. For delayed
+  actions, switch or close the target while work is pending. For project formatter override policy,
+  run `nvim --clean -l setup/tests/nvim-formatting.Tests.lua` from the repository root.
+
+See
+[Lua Helper](https://github.com/shepherdjerred/monorepo/blob/de091a2a2bedb94d5e4f4fef5b524843993bd583/packages/dotfiles/dot_agents/skills/lua-helper/SKILL.md),
+the [Neovim Lua interface](https://neovim.io/doc/user/lua/), and the
+[API](https://neovim.io/doc/user/api/).
+
+## Choose the maintenance scope
 
 Keep the requested scope explicit. Audits produce findings and recommendations; do not update or
 remove plugins as an audit side effect. Update requests include implementing and verifying the
@@ -31,9 +59,15 @@ verified in this session; recheck the mutable package spec, lockfile, and target
   symlinks and the installation's lockfile. Compare installed package names and revisions with the
   repository specification and lockfile. Treat installation drift separately from configuration
   defects; startup can repair a lockfile from installed package metadata.
-- Read current audit status and dated reviews, but verify their findings against the present
-  configuration. Historical package counts, revisions, and recommendations are not current facts.
-  Preserve unrelated working-tree changes.
+- Read the [loader contracts](../../../nvim/docs/architecture.md) and
+  [open findings](../../../nvim/docs/maintenance-audit.md). Check the current config and installed
+  version before relying on a previous result.
+- Trace three separate events. `spec.setup()` registers optional specs with a no-op load callback.
+  `spec.load(group)` calls `packadd` in dependency order once per group.
+  `plugins.lazy.load(group, module)` runs setup once per module. Trace eager setup and file/event
+  callbacks from their actual callers. Probe the first and second invocation to distinguish
+  runtimepath membership, setup side effects and the recurring action. See the
+  [native loading patterns](https://github.com/fredrikaverpil/dotfiles/blob/main/stow/shared/.claude/skills/nvim-config/references/loading-patterns.md).
 
 ## Assess changes and preserve architecture
 
@@ -46,6 +80,13 @@ verified in this session; recheck the mutable package spec, lockfile, and target
 - Retain native `vim.pack`, startup ordering, configured lazy groups, executable overrides, and
   documented workflows unless the requested maintenance calls for changing them. Prefer native APIs
   and existing plugin capabilities over substantial custom implementations.
+- For config-owned launches, pass the executable chosen by `core.tools` to the launch. Use
+  `ensure_executable` when the action owns the diagnostic, or `find_executable` when the consumer
+  reports unavailable tools. Verify a valid override and an absent tool at the feature's entry
+  point. If the plugin chooses the binary, check its locked code and exercise that path.
+- For a workaround, record the protected behavior and a small reproducer in the architecture doc.
+  During an upgrade, inspect changes from the lock to the candidate and try the reproducer with the
+  callback removed in a disposable copy. Keep or remove it based on the result.
 - Keep package registrations, shared dependencies, lazy-group entries, imports, configuration,
   mappings, executable checks, and documentation aligned. Before removing a shared dependency, check
   every remaining consumer.
@@ -56,11 +97,12 @@ verified in this session; recheck the mutable package spec, lockfile, and target
 ## Validate in isolation
 
 Use disposable XDG config, data, state, and cache directories and fixture projects for startup and
-plugin execution. Copy configuration and package data rather than linking writable paths back to the
-live installation or repository; isolate any additional write paths used by affected features. Keep
-a before/after copy of the tracked lockfile to detect unexpected changes. Stage packages at the
-revisions being evaluated and identify whether a check covers locked, installed, or proposed
-revisions. Do not let an audit bootstrap newer packages silently.
+plugin execution. Account for `NVIM_APPNAME` and confirm `stdpath()` points into the fixture before
+loading the copied config. Copy configuration and package data into the fixture and isolate any
+additional write paths used by affected features. Keep a before/after copy of the tracked lockfile
+to detect unexpected changes. Stage packages at the revisions being evaluated and identify whether a
+check covers locked, installed, or proposed revisions. Do not let an audit bootstrap newer packages
+silently.
 
 Exercise affected loading paths: empty startup, first existing or new file, relevant filetypes, and
 first-use mappings as applicable. Load optional plugins through the configured groups and setup
@@ -117,17 +159,14 @@ Removal is part of an authorized removal or replacement request, never audit-onl
 
    Expand checks only for new failures attributable to the removal. Reuse established environment
    limitations; do not repeatedly retry known socket restrictions or build custom health reporters.
-6. Update only affected inventory/counts and current status with a short cleanup note; leave dated
-   reports historical. Format touched files, inspect the diff, and report exact removals and any
-   incomplete installed cleanup. A disposable test or repository edit alone does not uninstall the
-   actual packages.
+6. Update the affected setup or loader instructions, then format the touched files and report exact
+   removals and any incomplete installed cleanup.
 
 ## Documentation and reporting
 
-Update affected README guidance, plugin inventory, keymaps, workflows, and current audit status as
-part of maintenance changes. Derive package and group counts from the configuration instead of
-copying historical totals. Keep dated reports clearly historical; record resolutions in current
-status without presenting old findings as present defects.
+Keep setup, shortcuts and recovery in the README, loader contracts and consequential exceptions in
+the architecture doc, and outstanding issues in the maintenance audit. Give each open issue its
+impact, evidence and closing check. Remove it when resolved. Git retains its history.
 
 Use [dotfiles-formatting](../dotfiles-formatting/SKILL.md) for formatter selection, scoped checks,
 and repository formatting conventions.

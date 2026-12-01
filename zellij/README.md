@@ -30,7 +30,7 @@ Most shortcuts below work outside Locked mode. Press `Alt+Q` to lock or unlock m
 | `Ctrl+H` | Move         |
 | `Ctrl+S` | Scroll       |
 | `Ctrl+O` | Session      |
-| `Ctrl+A` | Tmux         |
+| `Ctrl+B` | Tmux         |
 
 | Shortcut      | Plugin                         |
 | ------------- | ------------------------------ |
@@ -99,7 +99,7 @@ Most shortcuts below work outside Locked mode. Press `Alt+Q` to lock or unlock m
 `PageUp` and `PageDown` also work in Scroll and Search modes. In Scroll mode, `Alt+H/J/K/L` focuses
 another pane without changing tabs, and `Alt+Arrow` resizes a pane; both return to Normal mode.
 
-## Session (`Ctrl+O`) and Tmux (`Ctrl+A`) modes
+## Session (`Ctrl+O`) and Tmux (`Ctrl+B`) modes
 
 | Mode    | Key                   | Action                                                  |
 | ------- | --------------------- | ------------------------------------------------------- |
@@ -116,7 +116,7 @@ another pane without changing tabs, and `Alt+Arrow` resizes a pane; both return 
 | Tmux    | `,` / `[`             | Rename tab / enter Scroll mode                          |
 | Tmux    | `Space`               | Next swap layout                                        |
 | Tmux    | `d`                   | Detach                                                  |
-| Tmux    | `Ctrl+A`              | Send a literal `Ctrl+A` to the pane                     |
+| Tmux    | `Ctrl+B`              | Send a literal `Ctrl+A` to the pane                     |
 
 `Enter` or `Esc` returns from most modes to Normal. In a rename prompt, `Enter` accepts the name;
 `Esc` undoes the rename and returns to Tab or Pane mode. `Ctrl+C` returns to Normal from rename

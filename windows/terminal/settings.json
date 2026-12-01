@@ -36,7 +36,7 @@
             "command":
             {
                 "action": "splitPane",
-                "split": "vertical",
+                "split": "right",
                 "splitMode": "duplicate"
             },
             "id": "User.SplitPaneRight",
@@ -46,7 +46,7 @@
             "command":
             {
                 "action": "splitPane",
-                "split": "horizontal",
+                "split": "down",
                 "splitMode": "duplicate"
             },
             "id": "User.SplitPaneDown",
@@ -309,7 +309,7 @@
     {
         "defaults":
         {
-            "rightClickContextMenu": true,
+            "experimental.rightClickContextMenu": true,
             "bellStyle": "taskbar",
             "colorScheme": "Duskfox",
             "cursorShape": "emptyBox",

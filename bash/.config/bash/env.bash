@@ -8,7 +8,7 @@ if [[ -z ${HOME:-} || $HOME != /* ]]; then
   return 1 2>/dev/null || exit 1
 fi
 
-if [[ ! -v _bash_config_dir ]]; then
+if [[ -z ${_bash_config_dir+x} ]]; then
   if [[ ${XDG_CONFIG_HOME:-} == /* ]]; then
     _bash_config_dir="$XDG_CONFIG_HOME/bash"
   else

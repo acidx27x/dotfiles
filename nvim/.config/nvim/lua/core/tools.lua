@@ -10,7 +10,7 @@ function M.detect_mux()
   return nil
 end
 
-function M.ensure_executable(key, candidates, feature, fallback)
+function M.find_executable(key, candidates)
   local override = key and _G.Paths[key]
   if type(override) == "string" and vim.fn.executable(override) == 1 then
     return override
@@ -20,7 +20,13 @@ function M.ensure_executable(key, candidates, feature, fallback)
       return command
     end
   end
+end
 
+function M.ensure_executable(key, candidates, feature, fallback)
+  local command = M.find_executable(key, candidates)
+  if command then
+    return command
+  end
   vim.notify_once(
     ("%s needs %s%s"):format(
       feature,

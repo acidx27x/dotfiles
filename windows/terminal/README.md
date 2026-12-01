@@ -27,8 +27,14 @@ Keep shared preferences aligned when editing the two files; they are ordinary Te
 
 The font must already be installed; the repository's Scoop setup includes it. Font rasterization and
 apparent size can differ between DirectWrite and WezTerm even with matching numeric settings.
-Right-click opens the context menu instead of pasting immediately. Paste with Ctrl+Shift+V or the
-menu's Paste action. Open hyperlinks with Ctrl+click.
+Right-click opens the context menu. Paste with Ctrl+Shift+V or the menu's Paste action. Open
+hyperlinks with Ctrl+click. Both configs use
+`profiles.defaults["experimental.rightClickContextMenu"]` for compatibility with the published
+schemas. Terminal accepts this alias and may save it as `rightClickContextMenu` after a GUI settings
+change.
+[Stable schema](https://github.com/microsoft/terminal/blob/v1.25.3131.0/doc/cascadia/profiles.schema.json)
+·
+[Preview schema](https://github.com/microsoft/terminal/blob/v1.26.3133.0/doc/cascadia/profiles.schema.json)
 
 ## Startup, notifications, and titles
 
@@ -101,10 +107,9 @@ and
 | Ctrl+Shift+C / V   | Copy / paste                                                           |
 | Ctrl+Shift+F / P   | Find / command palette                                                 |
 
-Ctrl+Shift+T duplicates the current tab. Native shortcuts remain available, including Ctrl+Shift+D
-for another duplicate-tab binding and Ctrl+Shift+N for a new window. Ctrl+C, Ctrl+V, and Enter pass
-through to applications as in the previous Terminal config. Shortcuts involving punctuation should
-be checked with your active Windows keyboard layout.
+Ctrl+Shift+T duplicates the current tab. Use **User | Tab: New tab** in the command palette to open
+the default profile. Ctrl+Shift+N opens a new window. Ctrl+C, Ctrl+V, and Enter pass through to
+applications. Check punctuation shortcuts with the active Windows keyboard layout.
 
 Clear the tab name and press `Enter` to restore the automatic title.
 
@@ -112,9 +117,8 @@ The command palette includes labels such as `User | Pane: Split right`, `User | 
 and `User | Edit: Copy`. Stable and Preview share the same configured actions and bindings.
 `Ctrl+Tab` and `Ctrl+Shift+Tab` retain native tab navigation.
 
-Plain `Ctrl+a` passes through to tmux. When tmux is running, these terminal shortcuts still act on
-Windows Terminal's panes and tabs; use `Ctrl+a` followed by the tmux key for actions inside tmux.
-See the
+These shortcuts operate on Windows Terminal’s panes and tabs. Press `Ctrl+b` followed by the tmux
+key for actions inside tmux. Zellij uses `Ctrl+b` for its Tmux mode. See the
 [tmux shortcut comparison](../../wezterm/README.md#relationship-to-tmux-and-windows-terminal).
 
 ## Compatibility limits

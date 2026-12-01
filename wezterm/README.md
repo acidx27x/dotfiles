@@ -5,25 +5,6 @@
 Right-click has no terminal clipboard action; applications such as tmux receive it when mouse
 reporting is enabled. Use `Mod+V` to paste.
 
-## Useful defaults
-
-| Windows/Linux          | macOS                  | Action                         |
-| ---------------------- | ---------------------- | ------------------------------ |
-| `Ctrl+Shift+C`         | `Cmd+C`                | Copy selection                 |
-| `Ctrl+Shift+V`         | `Cmd+V`                | Paste                          |
-| `Ctrl+Shift+T`         | `Cmd+T`                | New tab                        |
-| `Ctrl+Shift+N`         | `Cmd+N`                | New window                     |
-| `Ctrl+Shift+W`         | `Cmd+W`                | Close tab (overridden below)   |
-| `Ctrl+Shift+F`         | `Cmd+F`                | Search                         |
-| `Ctrl+Shift+X`         | `Ctrl+Shift+X`         | Copy mode                      |
-| `Ctrl+Shift+Space`     | `Ctrl+Shift+Space`     | Quick select                   |
-| `Ctrl+Shift+P`         | `Ctrl+Shift+P`         | Command palette                |
-| `Ctrl+=` or `-`        | `Cmd+=` or `-`         | Increase or decrease font size |
-| `Ctrl+Shift+Arrow`     | `Ctrl+Shift+Arrow`     | Move between panes             |
-| `Ctrl+Shift+Alt+Arrow` | `Ctrl+Shift+Alt+Arrow` | Resize panes                   |
-| `Ctrl+Shift+Z`         | `Ctrl+Shift+Z`         | Zoom current pane              |
-| `Alt+Enter`            | `Option+Enter`         | Toggle fullscreen              |
-
 ## Custom shortcuts
 
 | Shortcut             | Action                                                       |
@@ -36,6 +17,7 @@ reporting is enabled. Use `Mod+V` to paste.
 | `Mod+Alt+S`          | Create or switch to a named workspace                        |
 | `Alt+Shift+H/J/K/L`  | Resize left/down/up/right pane (all platforms)               |
 | `Mod+E`              | Enter pane resize mode                                       |
+| `Mod+T`              | Open a tab in the current pane's domain                      |
 | `Mod+O`              | Open the launcher for domains, profiles, and workspaces      |
 | `Mod+Alt+N`          | Open a new window in the current pane's domain and directory |
 | `Mod+Alt+R`          | Rename the current tab                                       |
@@ -59,11 +41,10 @@ reuse the shortcut actions; built-in palette entries remain available.
 
 ## Relationship to tmux and Windows Terminal
 
-The terminal shortcuts act immediately, without a prefix. tmux retains `Ctrl+a` followed by a key.
-When tmux runs inside a terminal, terminal shortcuts operate on the outer terminal's panes and tabs;
-use `Ctrl+a` for tmux's panes, windows, and sessions. Plain `Ctrl+a` is not a terminal binding.
+The terminal shortcuts operate on the outer terminal’s panes and tabs. In tmux, use `Ctrl+b`
+followed by the tmux key. Zellij uses `Ctrl+b` for its Tmux mode.
 
-| Action                        | tmux (after `Ctrl+a`) | WezTerm / Windows Terminal (Windows/Linux)                   |
+| Action                        | tmux (after `Ctrl+b`) | WezTerm / Windows Terminal (Windows/Linux)                   |
 | ----------------------------- | --------------------- | ------------------------------------------------------------ |
 | Split right / down            | `\|` / `-`            | `Ctrl+Shift+\` / `Ctrl+Shift+/`                              |
 | Focus pane                    | `h/j/k/l`             | `Ctrl+Shift+H/J/K/L` or `Ctrl+Shift+Arrow`                   |
@@ -72,10 +53,10 @@ use `Ctrl+a` for tmux's panes, windows, and sessions. Plain `Ctrl+a` is not a te
 | New window / tab              | `c`                   | `Ctrl+Shift+T`                                               |
 | Previous / next window or tab | `p` / `n`             | `Ctrl+Shift+Tab` / `Ctrl+Tab`                                |
 | Close pane                    | `x` (confirmation)    | `Ctrl+Shift+W` (confirmation in WezTerm)                     |
-| Select session / workspace    | `s` (sesh picker)     | `Ctrl+Shift+S` in WezTerm; no equivalent in Windows Terminal |
+| Select session / workspace    | `s` (SessionX)        | `Ctrl+Shift+S` in WezTerm; no equivalent in Windows Terminal |
 
-Windows Terminal's new tab uses its default profile; WezTerm's uses the current pane's domain. See
-the [Windows Terminal shortcuts and limits](../windows/terminal/README.md#shortcuts).
+WezTerm opens a tab in the current domain. Windows Terminal duplicates the current tab’s profile.
+[Windows Terminal shortcuts and limits](../windows/terminal/README.md#shortcuts)
 
 ## Workspaces and current directory
 
@@ -88,10 +69,10 @@ its panes stay available to attach again later. See the
 [workspace guide](https://wezterm.org/recipes/workspaces.html) and
 [DetachDomain](https://wezterm.org/config/lua/keyassignment/DetachDomain.html).
 
-`Mod+T` (the default new-tab shortcut) and custom `Mod+Alt+N` use the current pane's domain. The
-custom split shortcuts do too. WezTerm can use the current directory when it can determine the
-pane's cwd; shell integration reports it with OSC 7. Without a reported or otherwise detectable cwd,
-WezTerm falls back to that domain's default cwd or the user's home directory. See
+`Mod+T` and custom `Mod+Alt+N` use the current pane's domain. The custom split shortcuts do too.
+WezTerm can use the current directory when it can determine the pane's cwd; shell integration
+reports it with OSC 7. Without a reported or otherwise detectable cwd, WezTerm falls back to that
+domain's default cwd or the user's home directory. See
 [default cwd](https://wezterm.org/config/lua/config/default_cwd.html) and
 [shell integration](https://wezterm.org/shell-integration.html).
 
@@ -160,5 +141,11 @@ Stow deploys the local file with the WezTerm config files; run its `restow` acti
 file after deploying. The Windows Dotter mapping covers the config directory, so it includes the
 file when present. Reload WezTerm's configuration after editing it.
 
-The README stays in the Stow package as documentation; Dotter maps only `.config/wezterm`, so it
-does not deploy this README.
+## Checking Lua changes
+
+Use the target WezTerm build for validation. Its Lua 5.4 runtime and available APIs differ from
+Neovim's. Keep configuration evaluation repeatable because WezTerm can load it more than once. For
+key changes, copy the config and its sibling modules into a disposable XDG config directory and run
+`wezterm --config-file <fixture>/wezterm.lua show-keys --lua`. Verify a repo-specific binding or key
+table in the output because a failed config can fall back to default keys and still exit
+successfully. [WezTerm configuration documentation](https://wezterm.org/config/files.html)

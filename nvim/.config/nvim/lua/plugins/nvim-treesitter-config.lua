@@ -34,8 +34,8 @@ local function parser_tools()
   local cli_ok = tools.ensure_executable(nil, { "tree-sitter" }, "Parser installation")
   local tar_ok = tools.ensure_executable(nil, { "tar" }, "Parser installation")
   local download_ok = tools.ensure_executable(nil, { "curl" }, "Parser installation")
-  local compiler_ok = tools.ensure_executable(nil, { "cc", "clang", "gcc" }, "Parser installation")
-  return cli_ok and tar_ok and download_ok and compiler_ok
+  -- The CLI resolves a compiler itself, including CC and platform-specific toolchains.
+  return cli_ok and tar_ok and download_ok
 end
 
 local function complete_parsers(installed)

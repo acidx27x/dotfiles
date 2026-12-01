@@ -195,17 +195,8 @@ main() {
     fi
     [[ -x "$stow_bin" ]] || die "Homebrew Stow executable not found: $stow_bin"
 
-    log_info "Checking the Homebrew Stow package for conflicts."
-    (
-      cd -- "$dotfiles_root"
-      "$stow_bin" --restow --simulate --verbose --no-folding --target="$HOME" brew
-    )
-
     log_info "Restowing the Homebrew package into $HOME."
-    (
-      cd -- "$dotfiles_root"
-      "$stow_bin" --restow --verbose --no-folding --target="$HOME" brew
-    )
+    PATH="${stow_bin%/*}:$PATH" "$script_dir/stow.sh" restow --package brew
   fi
 
   log_info 'Installing missing entries from the global Brewfile.'

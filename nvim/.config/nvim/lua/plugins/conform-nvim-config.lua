@@ -1,4 +1,5 @@
 local map = require("core.keymap")
+local tools = require("core.tools")
 local M = {}
 
 local function clangd_only(client)
@@ -64,12 +65,13 @@ local function settings(bufnr)
     vim.notify_once("Invalid project settings: " .. path, vim.log.levels.WARN)
     return {}
   end
-  return type(config.formatting) == "table" and config.formatting or {}
+  return type(config.formatting) == "table" and config.formatting or {}, path
 end
 
 local function policy(bufnr, filetype)
   local configured = vim.deepcopy(defaults[filetype] or {})
-  local filetypes = settings(bufnr).filetypes
+  local config, path = settings(bufnr)
+  local filetypes = config.filetypes
   if type(filetypes) ~= "table" then
     return configured
   end
@@ -78,11 +80,27 @@ local function policy(bufnr, filetype)
     return configured
   end
 
-  if override.formatters ~= nil then
-    for i = #configured, 1, -1 do
-      configured[i] = nil
+  local formatters = override.formatters
+  if formatters ~= nil then
+    if
+      vim.islist(formatters)
+      and vim.iter(formatters):all(function(name)
+        return type(name) == "string" and name ~= ""
+      end)
+    then
+      for i = #configured, 1, -1 do
+        configured[i] = nil
+      end
+      vim.list_extend(configured, formatters)
+    else
+      vim.notify_once(
+        ("%s: formatting.filetypes.%s.formatters must be an array of formatter names"):format(
+          path,
+          filetype
+        ),
+        vim.log.levels.WARN
+      )
     end
-    vim.list_extend(configured, override.formatters)
   end
   if override.lsp_format then
     configured.lsp_format = override.lsp_format
@@ -91,6 +109,13 @@ local function policy(bufnr, filetype)
     configured.filter = lsp_client_only(override.lsp_client)
   end
   return configured
+end
+
+-- Conform checks availability and reports missing formatters itself.
+local function formatter_command(name, command)
+  return function()
+    return tools.find_executable(name, { command }) or command
+  end
 end
 
 function M.setup()
@@ -108,9 +133,9 @@ function M.setup()
   require("conform").setup({
     formatters_by_ft = formatters_by_ft,
     formatters = {
-      ["clang-format"] = { command = _G.Paths["clang-format"] },
+      ["clang-format"] = { command = formatter_command("clang-format", "clang-format") },
       gersemi = {
-        command = _G.Paths.gersemi,
+        command = formatter_command("gersemi", "gersemi"),
         range_args = function(_, ctx)
           return {
             "--quiet",
@@ -120,7 +145,7 @@ function M.setup()
           }
         end,
       },
-      ruff_format = { command = _G.Paths.ruff },
+      ruff_format = { command = formatter_command("ruff", "ruff") },
     },
     default_format_opts = {
       timeout_ms = 1000,

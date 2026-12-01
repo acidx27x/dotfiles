@@ -1,6 +1,6 @@
 # Neovim mappings in Zed
 
-This is the migration reference for [Neovim's complete keymap](../../nvim/docs/keymaps.md) and
+This is the migration reference for [the Neovim shortcuts](../../nvim/README.md#shortcuts-and-workflows) and
 [Zed's keymap](../.config/zed/keymap.json). It reflects what the Neovim Lua modules and their
 plugins do, not just the labels shown by which-key. Zed Vim mode must be enabled for the Neovim
 aliases. Leader aliases apply in Normal or Visual mode; find/till and Sneak also support pending

@@ -318,7 +318,7 @@
     {
         "defaults":
         {
-            "rightClickContextMenu": true,
+            "experimental.rightClickContextMenu": true,
             "bellStyle":
             [
                 "taskbar",

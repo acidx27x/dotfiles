@@ -94,14 +94,18 @@ def sync():
 def promote():
     match = read_active()
     source = body(SHARED.read_text(encoding="utf-8"))
-    if digest(source) != match["hash"]:
-        raise ValueError(
-            "Shared settings changed since the last sync; "
-            "merge the two shared sections manually"
-        )
-    body("{\n" + match["shared"] + "}\n")
-    SHARED.write_text("{\n" + match["shared"] + "}\n", encoding="utf-8")
-    ACTIVE.write_text(render(match["local"], match["shared"]), encoding="utf-8")
+    shared = match["shared"]
+    # A previous promotion may have written the shared file before updating the marker.
+    if source != shared:
+        if digest(source) != match["hash"]:
+            raise ValueError(
+                "Shared settings changed since the last sync; "
+                "merge the two shared sections manually"
+            )
+        content = "{\n" + shared + "}\n"
+        body(content)
+        SHARED.write_text(content, encoding="utf-8")
+    ACTIVE.write_text(render(match["local"], shared), encoding="utf-8")
     print(f"Promoted shared settings to {SHARED}")
 
 

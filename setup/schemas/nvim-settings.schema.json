@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Neovim project settings (.nvim.json)",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "formatting": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "format_on_save": { "type": "boolean" },
+        "filetypes": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "format_on_save": { "type": "boolean" },
+              "formatters": {
+                "type": "array",
+                "items": { "type": "string", "minLength": 1 }
+              },
+              "lsp_format": {
+                "enum": ["never", "fallback", "prefer", "first", "last"]
+              },
+              "lsp_client": { "type": "string", "minLength": 1 }
+            }
+          }
+        }
+      }
+    }
+  }
+}

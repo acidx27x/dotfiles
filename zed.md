@@ -1,20 +1,21 @@
 # Shared Zed settings
 
-Keep SSH and WSL connections, `proxy`, and ACP `agent_servers` in `settings.json`'s LOCAL section.
-That file is local to each repository checkout and ignored by Git.
-`zed/.config/zed/settings.shared.json` contains the settings to commit. The active file has marked
-**LOCAL** and **SHARED** sections so changes made in Zed are easy to review.
+`setup/zed-settings.py` generates the active `zed/.config/zed/settings.json` in each checkout. Git
+ignores it. Keep SSH and WSL connections, `proxy`, and ACP `agent_servers` in its marked **LOCAL**
+section. Commit shared preferences in [settings.shared.json](zed/.config/zed/settings.shared.json)
+and see [Zed keymaps](zed/docs/keymaps.md) for shortcuts shared with Neovim.
 
 ## Set up or refresh
 
-On Linux or macOS, sync before deploying the Zed package with Stow:
+On Linux or macOS, sync before deploying the Zed package with Stow to `~/.config/zed`.
 
 ```bash
 python3 setup/zed-settings.py sync
 ./setup/stow.sh deploy --package zed
 ```
 
-On Windows, Python is in `windows/scoop/Scoopfile.json`. Sync before deploying Zed with Dotter:
+On Windows, the [Scoopfile](windows/scoop/Scoopfile.jsonc) provides Python. Sync before deploying
+Zed with Dotter to `%APPDATA%\Zed`.
 
 ```powershell
 python .\setup\zed-settings.py sync
@@ -62,8 +63,22 @@ its JSON entry to the SHARED section before promoting. Keep `ssh_connections`, `
 `proxy`, and `agent_servers` in LOCAL. Zed can read SSH hosts from the machine's SSH config because
 `read_ssh_config` is enabled in the shared settings.
 
-The commands refuse to overwrite a changed SHARED section or a file without the section markers.
-When moving from the old tracked `settings.json`, save it outside the checkout. If an unmarked
-active file remains after pulling, move it outside the checkout too. Then run `sync` and paste
-connection entries from the backup into the LOCAL arrays. If Git merges old connection arrays into
-`settings.shared.json`, remove those arrays from the shared file before syncing.
+If `promote` stops after updating `settings.shared.json`, rerun it. When the shared sections match,
+the retry refreshes the active file's marker and preserves its LOCAL section. If `promote` reports a
+conflict, reconcile the shared section in both files and rerun it. If `sync` reports an active
+shared edit, run `promote` first.
+
+Both commands require the section markers in an existing active file. When migrating from an
+unmarked `settings.json`, back it up outside the checkout, run `sync`, and paste the machine-local
+settings into LOCAL. Remove any machine-local entries from `settings.shared.json` before syncing.
+
+## Verify changes
+
+Run the standard-library tests in disposable fixtures from the repository root.
+
+```bash
+python3 -B -m unittest discover -s setup/tests -p 'zed_settings_test.py'
+```
+
+On a deployed machine, use Zed's settings editor to change a preference and confirm the edit reaches
+the checkout's active file with both section markers intact.

@@ -11,7 +11,15 @@ default_target_type = "symbolic"
 "ssh/.ssh/config.d/linux.conf" = "~/.ssh/config.d/linux.conf"
 
 [nvim.files]
-"nvim/.config/nvim" = "${LOCALAPPDATA}/nvim"
+# Dotter recursively maps directories. Leave lua/local_paths.lua in the real target tree.
+"nvim/.config/nvim/init.lua" = "${LOCALAPPDATA}/nvim/init.lua"
+"nvim/.config/nvim/nvim-pack-lock.json" = "${LOCALAPPDATA}/nvim/nvim-pack-lock.json"
+"nvim/.config/nvim/after" = "${LOCALAPPDATA}/nvim/after"
+"nvim/.config/nvim/lua/colorscheme" = "${LOCALAPPDATA}/nvim/lua/colorscheme"
+"nvim/.config/nvim/lua/core" = "${LOCALAPPDATA}/nvim/lua/core"
+"nvim/.config/nvim/lua/dap" = "${LOCALAPPDATA}/nvim/lua/dap"
+"nvim/.config/nvim/lua/lsp" = "${LOCALAPPDATA}/nvim/lua/lsp"
+"nvim/.config/nvim/lua/plugins" = "${LOCALAPPDATA}/nvim/lua/plugins"
 
 [wezterm.files]
 "wezterm/.config/wezterm" = "~/.config/wezterm"
