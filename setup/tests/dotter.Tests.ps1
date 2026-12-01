@@ -199,6 +199,8 @@ Main
   $fixtureMappings = @'
 [settings]
 default_target_type = "symbolic"
+[git.files]
+"git/config" = "${LOCALAPPDATA}/targets/git"
 [nvim.files]
 "nvim/config" = "${LOCALAPPDATA}/targets/nvim"
 [lazygit.files]
@@ -211,7 +213,7 @@ default_target_type = "symbolic"
 "windows/terminal/settings.json" = "${LOCALAPPDATA}/targets/windows-terminal/settings.json"
 '@
   [System.IO.File]::WriteAllText($fixtureGlobal, $fixtureMappings)
-  foreach ($name in @('nvim', 'lazygit', 'codex')) {
+  foreach ($name in @('git', 'nvim', 'lazygit', 'codex')) {
     [System.IO.Directory]::CreateDirectory((Join-Path $fixtureRoot "$name/config")) | Out-Null
     [System.IO.File]::WriteAllText((Join-Path $fixtureRoot "$name/config/old.txt"), $name)
   }
@@ -250,6 +252,19 @@ default_target_type = "symbolic"
   [System.IO.File]::Delete($probePath)
   & $fixtureWrapper -Profile test -WhatIf *> $null
   Assert-True (-not (Test-Path $fixtureLocal)) 'Fixture WhatIf created persistent state.'
+
+  # Match the documented pwsh -File invocation across the native argument boundary.
+  $nativePreview = (& pwsh -NoProfile -File $fixtureWrapper `
+      -Action Deploy -Package 'git,nvim' -WhatIf 2>&1) -join "`n"
+  Assert-True ($LASTEXITCODE -eq 0) "Native multi-package preview failed: $nativePreview"
+  Assert-True `
+    -Condition ($nativePreview -match 'Previewing Dotter deploy for: git, nvim\.') `
+    -Message 'Native multi-package preview did not select both packages.'
+  Assert-True `
+    -Condition (-not (Test-Path (Join-Path $fixtureLocal 'targets')) -and
+    -not (Test-Path (Split-Path $fixtureState -Parent))) `
+    -Message 'Native multi-package preview created targets or saved state.'
+
   [System.IO.Directory]::CreateDirectory((Join-Path $fixtureRoot '.dotter')) | Out-Null
   [System.IO.File]::WriteAllText((Join-Path $fixtureRoot '.dotter/pre_deploy.sh'), 'exit 99')
   [System.IO.File]::WriteAllText(

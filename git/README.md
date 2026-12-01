@@ -13,6 +13,11 @@ whose name contains spaces. In a focused diff, press `e` on a source line and ch
 position. To check patch editing, use `E` on a changed line and close the editor to return to
 Lazygit.
 
+On Windows, the Scoop bootstrap adds Neovim shims for missing `vim` and `vi` commands. These supply
+the Lazygit and tuicr fallbacks in `cmd.exe` and PowerShell without the profile. For an existing
+Scoop installation, use `scoop shim add vim nvim` or `scoop shim add vi nvim` for each missing
+command.
+
 - Lazygit uses supported editor presets to supply file, line and wait arguments. It checks Git's
   `core.editor`, then `GIT_EDITOR`, `VISUAL` and `EDITOR` to choose a preset. For a custom editor
   command, use Lazygit's local `os.edit*` settings.

@@ -140,7 +140,7 @@ removing unrelated packages:
 
 ```powershell
 pwsh -NoProfile -File .\setup\dotter.ps1 -Action Deploy -Package nvim
-pwsh -NoProfile -File .\setup\dotter.ps1 -Action Deploy -Package git, nvim
+pwsh -NoProfile -File .\setup\dotter.ps1 -Action Deploy -Package 'git,nvim'
 pwsh -NoProfile -File .\setup\dotter.ps1 -Action Deploy -Profile minimal
 ```
 

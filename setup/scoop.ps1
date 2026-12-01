@@ -360,6 +360,17 @@ Import-Module PSScriptAnalyzer -MinimumVersion $minimumVersion -ErrorAction Stop
     Write-Info 'Creating the Tig shim for LazyGit custom commands.'
     $tigCommand = Join-Path $paths.User 'apps\git\current\usr\bin\tig.exe'
     Invoke-Scoop -Command $scoopCommand -Arguments @('shim', 'add', 'tig', $tigCommand)
+
+    $shimDirectory = Join-Path $paths.User 'shims'
+    foreach ($editor in 'vim', 'vi') {
+      $shimPath = Join-Path $shimDirectory $editor
+      $command = Get-Command -Name $editor, $shimPath -CommandType Application `
+        -ErrorAction SilentlyContinue
+      if (-not $command) {
+        Write-Info "Creating the $editor shim to Neovim for editor handoffs."
+        Invoke-Scoop -Command $scoopCommand -Arguments @('shim', 'add', $editor, 'nvim')
+      }
+    }
   }
   finally {
     if ($importFile -and (Test-Path -LiteralPath $importFile)) {

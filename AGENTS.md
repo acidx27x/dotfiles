@@ -19,9 +19,10 @@ with the [quick start](README.md) and the [deployment instructions](setup/AGENTS
   same entrypoint after the fix. Name any checks that still require another OS or an interactive
   session. Follow [formatting](.agents/skills/dotfiles-formatting/SKILL.md) for the final pass.
 - For a small app config, exercise its consumer against the deployed fixture. For example, inspect
-  `wt config show --format json` or `mise config get --global tools`, render a Starship prompt in a
-  linked worktree, or run `clang-tidy --verify-config`. Use the config’s declared schema when
-  available and confirm it rejects a bad value as well as accepting the real file.
+  Worktrunk with `wt config show --format json` (`git-wt config show --format json` on Windows), run
+  `mise config get --global tools`, render a Starship prompt in a linked worktree, or run
+  `clang-tidy --verify-config`. Use the config’s declared schema when available and confirm it
+  rejects a bad value as well as accepting the real file.
 - Keep repository instructions outside deployed trees. The root README owns the shortest working
   installation paths, the platform guides own deployment and recovery, and package docs own
   deliberate overrides and cross-tool workflows. Check documented flags against the parser, run
