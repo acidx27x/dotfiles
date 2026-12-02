@@ -727,7 +727,8 @@
       "space s =": "workspace::ResetPaneSizes",
       // File, search, tab, diagnostics, and help pickers.
       "space p f": "file_finder::Toggle",
-      "space p g": "pane::DeploySearch",
+      "space p shift-f": ["file_finder::Toggle", { "include_ignored": true }],
+      "space p g": "text_finder::Toggle",
       "space p b": "tab_switcher::OpenInActivePane",
       "space p d": "diagnostics::Deploy",
       "space p r": "workspace::ReopenLastPicker",
@@ -766,6 +767,8 @@
       "space t t": "workspace::NewCenterTerminal",
       "space n p": "workspace::ToggleCenteredLayout",
       "space n d": "workspace::ClearAllNotifications",
+      "space n s": "buffer_search::Dismiss",
+      "space w r": "projects::OpenRecent",
       // Bookmarks as Harpoon-like navigation.
       "space h a": "editor::ToggleBookmark",
       "space h t": "editor::ViewBookmarks",
@@ -787,8 +790,8 @@
       "space g shift-b": "git::Blame",
       "space g d": "git::OpenFileDiff",
       "space g i b": "editor::ToggleGitBlameInline",
-      "space g t": "git_panel::ToggleFocus",
-      "space g shift-t": "git::ViewUncommittedChanges",
+      "space g t": "git::ViewUncommittedChanges",
+      "space g shift-t": "git::ViewStagedChanges",
       // Debugger controls.
       "space d b": "editor::ToggleBreakpoint",
       "space d c": "debugger::Continue",
@@ -798,9 +801,7 @@
       "space d shift-r": "debugger::Restart",
       "space d t": "debugger::FocusConsole",
       "space d ?": "debugger::EvaluateSelectedText",
-      // Direct language navigation and split previews.
-      "g i": "editor::GoToImplementation",
-      "g r t": "editor::GoToTypeDefinition",
+      // Split navigation and reference results.
       "g p d": "editor::GoToDefinitionSplit",
       "g p y": "editor::GoToTypeDefinitionSplit",
       "g p c": "editor::GoToDeclarationSplit",
@@ -835,11 +836,13 @@
     // Neovim Visual-mode aliases.
     "context": "Editor && vim_mode == visual && !menu",
     "bindings": {
-      // Format the selection and search for replacements.
+      // Format, sort, exchange, and search the selection.
       "space c f": "editor::FormatSelections",
       "space i s": "editor::ConvertIndentationToSpaces",
       "space i t": "editor::ConvertIndentationToTabs",
       "space x x": "vim::Exchange",
+      "space x s": "editor::SortLinesCaseInsensitive",
+      "space p g": "text_finder::Toggle",
       "space shift-s": ["pane::DeploySearch", { "replace_enabled": true }],
       // Stage or restore selected Git hunks.
       "space g s": "git::ToggleStaged",
@@ -848,7 +851,9 @@
       "g r n": "editor::SelectLargerSyntaxNode",
       "g r c": "editor::SelectLargerSyntaxNode",
       "g r m": "editor::SelectSmallerSyntaxNode",
-      // Code actions for the selection.
+      // Debugger, notifications, and code actions.
+      "space d ?": "debugger::EvaluateSelectedText",
+      "space n d": "workspace::ClearAllNotifications",
       "ctrl-s c a": "editor::ToggleCodeActions"
     }
   }
