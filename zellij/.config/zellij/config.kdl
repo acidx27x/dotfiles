@@ -23,6 +23,14 @@ keybinds clear-defaults=true {
         bind ";" {
             FocusLastPane
         }
+        bind "b" {
+            Run "env" "BR_INSTALL=no" "broot" "--cmd" ":mode_input" {
+                name "Broot"
+                floating true
+                close_on_exit true
+            }
+            SwitchToMode "normal"
+        }
         bind "c" {
             SwitchToMode "renamepane"
 PaneNameInput 0
@@ -42,6 +50,13 @@ SwitchToMode "normal"
         bind "Shift f" {
             ToggleFocusNoUiFullscreen
 SwitchToMode "normal"
+        }
+        bind "g" {
+            Run "lazygit" {
+                floating true
+                close_on_exit true
+            }
+            SwitchToMode "normal"
         }
         bind "i" {
             TogglePanePinned
@@ -68,6 +83,13 @@ SwitchToMode "normal"
         bind "w" {
             ToggleFloatingPanes
 SwitchToMode "normal"
+        }
+        bind "y" {
+            Run "yazi" {
+                floating true
+                close_on_exit true
+            }
+            SwitchToMode "normal"
         }
         bind "z" {
             TogglePaneFrames

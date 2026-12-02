@@ -1,1 +1,38 @@
-[]
+[
+  {
+    "label": "Broot",
+    "command": "python3",
+    "args": [
+      "-c",
+      "\"import os, runpy, sys; from pathlib import Path; sys.argv.append(os.getenv('ZED_DIRNAME') or '.'); runpy.run_path(str(Path.home() / '.config/dotfiles/tui.py'), run_name='__main__')\"",
+      "zed",
+      "broot"
+    ],
+    "reveal_target": "center",
+    "hide": "on_success"
+  },
+  {
+    "label": "Yazi",
+    "command": "python3",
+    "args": [
+      "-c",
+      "\"import os, runpy, sys; from pathlib import Path; sys.argv.append(os.getenv('ZED_DIRNAME') or '.'); runpy.run_path(str(Path.home() / '.config/dotfiles/tui.py'), run_name='__main__')\"",
+      "zed",
+      "yazi"
+    ],
+    "reveal_target": "center",
+    "hide": "on_success"
+  },
+  {
+    "label": "Lazygit",
+    "command": "python3",
+    "args": [
+      "-c",
+      "\"import os, runpy, sys; from pathlib import Path; sys.argv.append(os.getenv('ZED_DIRNAME') or '.'); runpy.run_path(str(Path.home() / '.config/dotfiles/tui.py'), run_name='__main__')\"",
+      "zed",
+      "lazygit"
+    ],
+    "reveal_target": "center",
+    "hide": "on_success"
+  }
+]

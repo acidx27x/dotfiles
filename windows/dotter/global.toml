@@ -5,6 +5,7 @@ default_target_type = "symbolic"
 
 [git.files]
 "git/.gitconfig" = "~/.gitconfig"
+"git/.config/dotfiles/tui.py" = "~/.config/dotfiles/tui.py"
 
 [ssh.files]
 "ssh/.ssh/config" = "~/.ssh/config"

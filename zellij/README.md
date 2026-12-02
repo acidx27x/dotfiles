@@ -45,6 +45,7 @@ Most shortcuts below work outside Locked mode. Press `Alt+Q` to lock or unlock m
 | ------------------- | -------------------------------------- |
 | `h/j/k/l` or arrows | Focus a pane                           |
 | `;`                 | Focus the last pane                    |
+| `b` / `y` / `g`     | Open Broot / Yazi / Lazygit            |
 | `n`                 | New pane                               |
 | `r` / `d`           | Split right / down                     |
 | `s`                 | New stacked pane                       |
@@ -56,6 +57,10 @@ Most shortcuts below work outside Locked mode. Press `Alt+Q` to lock or unlock m
 | `i`                 | Toggle pinned floating pane            |
 | `p`                 | Switch focus                           |
 | `z`                 | Toggle pane frames                     |
+
+Broot, Yazi, and Lazygit open in a floating pane from the focused pane's directory and close on
+exit. Type to filter immediately in Broot. Each tool uses its usual editor configuration. Use `br`
+from a shell to change that shell's directory.
 
 ## Tab mode (`Ctrl+T`)
 

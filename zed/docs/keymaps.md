@@ -71,7 +71,8 @@ to Project Search.
 | `<Space>mf` | Normal | Focus the project panel as a MiniFiles substitute; editable directory columns are unavailable. |
 | `<Space>gU` | Normal | `git::UnstageFile`: unstage the whole current file. |
 | `<Space>gP` | Normal | Expand/collapse selected diff hunks, the same approximation used by `<Space>gp`. |
-| `<Space>gt` / `<Space>gT` | Normal | Open Zed's project-wide uncommitted or staged changes view, respectively. Neovim uses CodeDiff for these views. The workspace shortcut `secondary-k secondary-g` opens the Git panel. |
+| `<Space>ge` | Normal | Focus the Git panel, matching Neovim's CodeDiff explorer mnemonic. |
+| `<Space>gt` / `<Space>gT` | Normal | Open Zed's project-wide uncommitted or staged changes view, respectively. Neovim uses CodeDiff for these views. |
 
 Sneak is a two-character jump without Leap's target labels. Multiline find/till searches are Zed's
 native motions, so their range and matching behavior can differ from Leap. Text objects such as
@@ -98,8 +99,6 @@ the workspace prefix is `secondary-k`. Workspace picker and panel shortcuts excl
 | Workspace outside Terminal | `secondary-k secondary-b`       | Open the all-tabs switcher                   |
 | Workspace outside Terminal | `secondary-k secondary-f`       | Open Text Finder                             |
 | Workspace outside Terminal | `secondary-k secondary-p`       | Open the file finder                         |
-| Git Panel changes list     | `o`                             | View the selected file without a diff view   |
-| Project Panel, not editing | `g h`                           | Show history for the selected file or folder |
 | Editor, Vim Normal mode    | `]e` / `[e`                     | Next / previous error in the current file    |
 | Editor, Vim Normal mode    | `]w` / `[w`                     | Next / previous warning in the current file  |
 
@@ -108,6 +107,42 @@ last picker in Normal mode. The default `secondary-p` file-finder binding is rem
 workspace and File Finder contexts. Terminal `secondary-p` handling and picker navigation stay
 available. `]d` and `[d` remain Zed's all-severity diagnostic keys. Strict current-folder file
 search is omitted because Zed's native file finder has no folder-scope keymap parameter.
+
+### Project and Git trees
+
+In the Project Panel, the letter shortcuts apply while the tree has focus and no name is being
+edited. Vim mode supplies `h/j/k/l` navigation, `-` for the parent, `/` for search in the selected
+directory, and `Enter` to open a permanent tab. With project panel previews enabled, `o` previews
+the file and keeps focus in the tree. `s` and `v` open horizontal and vertical splits.
+
+Use `a`/`A` to create a file/directory, `x`/`y`/`p` to cut/copy/paste, and `r` to rename. `d` asks
+for confirmation before moving the selected or marked entries to the system trash. Permanent
+deletion uses Zed's platform shortcuts, such as Shift+Delete on Linux and Windows or Cmd+Delete
+on macOS. `gh` shows file or folder history, `g.` toggles hidden files, and `gy` copies absolute paths.
+
+`J` and `K` mark ranges in both trees, like Shift+Down and Shift+Up. In the Git Panel, they apply in
+the changes list with the branch and repository pickers closed. `Enter` opens the diff, `o` opens
+the file, and `Space` toggles staging. Use `secondary-k secondary-g` to toggle the Git panel from
+the workspace.
+
+### Terminal tools
+
+| Vim Normal mode | Task |
+| --------------- | ---- |
+| `Space tb` | Broot |
+| `Space ty` | Yazi |
+| `Space tg` | Lazygit |
+
+These shortcuts open center terminal tabs. All three [named tasks](../.config/zed/tasks.json) are
+also available from `Alt-T n`. The tasks start from the active file's directory or the worktree
+root. Lazygit runs from the Git root for that directory.
+
+Type to filter in Broot and press Enter to open a file or browse a directory. Select files with
+Yazi's open action. Broot and Yazi return selected files to Zed and close on selection. Lazygit's
+`e` opens the file or current diff line in Zed, and patch editing waits until Zed closes the file.
+
+The tasks use `~/.config/dotfiles/tui.py` from the Git package. Put `python3`, the chosen tool, and
+`zed` or `zeditor` on `PATH`. The repository's Windows Scoop profile provides the `python3` shim.
 
 ## Completion stays as configured
 

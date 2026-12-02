@@ -51,6 +51,16 @@ Conform at setup. Validate editor changes against the
 
 ## Integration exceptions
 
+### Terminal picker handoff
+
+Broot and Yazi return selections through a per-launch file. Neovim closes the terminal float when
+the picker exits and then opens the selection in the originating window. Check both outcomes with
+`<Space>tb`: search for text with `c/needle` and press Enter to jump to the match, then reopen and
+quit with Escape at the root or with `:q`. With `set nohidden` and an unsaved change, selecting a
+different file should close the float and show the buffer-switch error while keeping the change.
+Lazygit uses RPC for file handoff. Its float hides while editing and `<Space>tg` reveals the same
+terminal job.
+
 ### CodeDiff session cleanup
 
 The auto-session pre-save hook closes CodeDiff through `codediff.ui.lifecycle`, then removes review

@@ -54,6 +54,8 @@ Press **Ctrl+b, Space** to open which-key, then use:
 | s            | SessionX picker                                       |
 | Ctrl+l       | Previous session                                      |
 | f            | Full tmux-fzf launcher                                |
+| Shift+b      | Broot popup                                           |
+| y            | Yazi popup                                            |
 | g            | Lazygit popup                                         |
 | w, f         | tmux-fzf window picker                                |
 | a            | Workmux dashboard, sidebar, and agent navigation      |
@@ -66,6 +68,12 @@ Press **Ctrl+b, Space** to open which-key, then use:
 Continuum periodically saves all sessions while the statusline is active and restores saved sessions
 on server startup. The Backup menu saves and restores the current session. Reload with **Ctrl+b, r**
 after editing the menu configuration.
+
+## File browser popups
+
+Press **Ctrl+b, b** for Broot or **Ctrl+b, y** for Yazi. Both start in the focused pane's directory
+and close the popup on exit. Type to filter immediately in Broot. Each tool uses its usual editor
+configuration. Use `br` from a shell to change that shell's directory.
 
 ## Lazygit
 

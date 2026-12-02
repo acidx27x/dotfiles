@@ -525,9 +525,17 @@
     }
   },
   {
-    "context": "GitPanel && ChangesList",
+    "context": "GitPanel && ChangesList && !GitBranchSelector && !GitRepositorySelector",
+    "use_key_equivalents": true,
+    "unbind": {
+      "x": "git::ToggleStaged",
+      "shift-x": "git::StageAll",
+      "shift-u": "git::UnstageAll"
+    },
     "bindings": {
-      "o": "git::ViewFile"
+      "o": "git::ViewFile",
+      "shift-j": "menu::SelectNext",
+      "shift-k": "menu::SelectPrevious"
     }
   },
   {
@@ -555,7 +563,7 @@
       "p": "project_panel::Open",
       "t": "project_panel::OpenPermanent",
       "o": "project_panel::OpenSplitHorizontal",
-      "h": "project_panel::CollapseSelectedEntry"
+      "shift-d": "project_panel::Delete"
     },
     "bindings": {
       "a": "project_panel::NewFile",
@@ -563,13 +571,20 @@
       "x": "project_panel::Cut",
       "y": "project_panel::Copy",
       "p": "project_panel::Paste",
+      "r": "project_panel::Rename",
+      "d": ["project_panel::Trash", { "skip_prompt": false }],
+      "o": "project_panel::Open",
+      "s": "project_panel::OpenSplitHorizontal",
+      "v": "project_panel::OpenSplitVertical",
+      "shift-j": "menu::SelectNext",
+      "shift-k": "menu::SelectPrevious",
       "secondary-r": "project_panel::RevealInFileManager",
       "secondary-s": "workspace::OpenWithSystem",
       "secondary-o": "project_panel::Open",
       "secondary-shift-o": "project_panel::OpenPermanent",
       "g h": "git::FileHistory",
-      "h": "project_panel::OpenSplitHorizontal",
-      "v": "project_panel::OpenSplitVertical"
+      "g .": "project_panel::ToggleHideHidden",
+      "g y": "workspace::CopyPath"
     }
   }, // Project panel end.
   {
@@ -763,8 +778,11 @@
       "space f l": "line_ending_selector::Toggle",
       "space f e": "encoding_selector::Toggle",
       "space r c": "zed::OpenSettingsFile",
+      "space t b": ["task::Spawn", { "task_name": "Broot", "reveal_target": "center" }],
       "space t f": "terminal_panel::Toggle",
+      "space t g": ["task::Spawn", { "task_name": "Lazygit", "reveal_target": "center" }],
       "space t t": "workspace::NewCenterTerminal",
+      "space t y": ["task::Spawn", { "task_name": "Yazi", "reveal_target": "center" }],
       "space n p": "workspace::ToggleCenteredLayout",
       "space n d": "workspace::ClearAllNotifications",
       "space n s": "buffer_search::Dismiss",
@@ -790,6 +808,7 @@
       "space g shift-b": "git::Blame",
       "space g d": "git::OpenFileDiff",
       "space g i b": "editor::ToggleGitBlameInline",
+      "space g e": "git_panel::ToggleFocus",
       "space g t": "git::ViewUncommittedChanges",
       "space g shift-t": "git::ViewStagedChanges",
       // Debugger controls.

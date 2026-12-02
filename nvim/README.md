@@ -45,7 +45,7 @@ return {
 ```
 
 The config checks the local override before its normal executable names. Supported feature keys
-include `clangd`, `neocmake` (`neocmakelsp`), `ruff`, `ty`, `codelldb`, `ctags`, `rg`,
+include `clangd`, `neocmake` (`neocmakelsp`), `ruff`, `ty`, `codelldb`, `ctags`, `rg`, `python`,
 `clang-format` and `gersemi`. `rg` overrides project marker search and grug-far. For tools that
 plugins resolve directly, use `PATH`. Use `:checkhealth` and `:ConformInfo` to see availability.
 
@@ -62,6 +62,7 @@ appear after attachment.
 | `<Space>sx/s=`                         | Exchange splits or equalize sizes                                                     |
 | `<Space>bd/bn/bp/bb`                   | Delete, next, previous or alternate buffer                                            |
 | `<Space>tt/tv/th`                      | Terminal in a tab, vertical or horizontal split                                       |
+| `<Space>tb/ty/tg`                      | Broot, Yazi, or Lazygit in a float                                                    |
 | `<Space>ha/ht/hn/hp`, `<Space>h1`–`h4` | Add to Harpoon, open menu, cycle or jump to a slot                                    |
 | `<Space>np/sn`                         | Center the layout or open the Snipe buffer menu                                       |
 | `<Space>ed/et/el/eq`                   | Diagnostics on/off, current-line virtual text/lines, location list                    |
@@ -101,6 +102,18 @@ editing-window cwd. In MiniFiles this uses the focused directory column. In Oil,
 sets the global cwd, and `<Space>fd/fp` copies the directory or entry path. In the file picker,
 `Ctrl+o` reveals the selected file in Oil. Oil's `gf` searches recursively from its displayed
 directory, restoring a floating explorer and cursor on cancellation.
+
+`<Space>tb` and `<Space>ty` start Broot and Yazi in the active file's directory or the current
+working directory. Broot starts ready to filter. Enter opens a file or search match in the launching
+window, or browses a directory. Press Escape to leave input mode, then keep pressing Escape to back
+out and quit, or type `:q` and press Enter to quit directly. Confirm a Yazi selection to open its
+first file in the launching window and any additional files in tabs. Both pickers close their floats
+before opening files.
+
+`<Space>tg` starts Lazygit in a float at the Git worktree root. Its file edit action uses Neovim's
+RPC server to open the file in the launching window and hide the float. Press `<Space>tg` again to
+resume the session, or press `q` inside Lazygit to quit. Deploy the Git package and install Python 3
+and the tools you use.
 
 ### Workspace sessions
 
