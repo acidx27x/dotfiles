@@ -4,6 +4,7 @@ set -Eeuo pipefail
 
 ACTION=""
 DRY_RUN=false
+SKIP_PREFLIGHT=false
 REPLACE=false
 ALL=false
 PLATFORM=""
@@ -29,6 +30,7 @@ Options:
   --replace                 Replace the complete deployed selection (deploy only).
   --all                     Select every package (undeploy only).
   --dry-run                 Preview without changing the filesystem.
+  --skip-preflight          Skip the separate preview before applying.
   -h, --help                Show this help text.
 
 A deploy with no selection uses the linux or macos profile for the current platform.
@@ -101,6 +103,9 @@ parse_args() {
         ;;
       --dry-run)
         DRY_RUN=true
+        ;;
+      --skip-preflight)
+        SKIP_PREFLIGHT=true
         ;;
       -h | --help)
         usage
@@ -507,18 +512,20 @@ main() {
   discover_packages
   resolve_selection
 
-  log_info "Preflighting $ACTION for: ${SELECTED_PACKAGES[*]}"
-  if run_stow true; then
-    :
-  else
-    status=$?
-    printf '[ERROR] Stow preflight failed; no changes were applied.\n' >&2
-    exit "$status"
-  fi
+  if [[ "$DRY_RUN" == "true" || "$SKIP_PREFLIGHT" == "false" ]]; then
+    log_info "Preflighting $ACTION for: ${SELECTED_PACKAGES[*]}"
+    if run_stow true; then
+      :
+    else
+      status=$?
+      printf '[ERROR] Stow preflight failed; no changes were applied.\n' >&2
+      exit "$status"
+    fi
 
-  if [[ "$DRY_RUN" == "true" ]]; then
-    log_info 'Dry run complete; no changes were applied.'
-    return
+    if [[ "$DRY_RUN" == "true" ]]; then
+      log_info 'Dry run complete; no changes were applied.'
+      return
+    fi
   fi
 
   log_info "Applying $ACTION into: $TARGET_HOME"

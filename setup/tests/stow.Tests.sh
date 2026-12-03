@@ -367,10 +367,24 @@ printf 'local Codex settings\n' >"$TARGET_HOME/.codex/config.toml"
 snapshot_tree "$TARGET_HOME" "$FIXTURE_ROOT" >"$TEST_ROOT/before.snapshot"
 run_wrapper restow --package codex --dry-run
 assert_unchanged "$TEST_ROOT/before.snapshot" "$TARGET_HOME" "$FIXTURE_ROOT"
+run_wrapper restow --package codex --dry-run --skip-preflight
+assert_unchanged "$TEST_ROOT/before.snapshot" "$TARGET_HOME" "$FIXTURE_ROOT"
+
+printf 'conflicting instructions\n' >"$TARGET_HOME/.codex/AGENTS.md"
+snapshot_tree "$TARGET_HOME" "$FIXTURE_ROOT" >"$TEST_ROOT/conflict.snapshot"
+assert_status 1 env HOME="$TARGET_HOME" "$WRAPPER" restow --package codex --skip-preflight
+rg -q 'stowing codex would cause conflicts' "$TEST_ROOT/failure.log" ||
+  fail 'Applying without a separate preflight did not report the conflict.'
+assert_unchanged "$TEST_ROOT/conflict.snapshot" "$TARGET_HOME" "$FIXTURE_ROOT"
+rm -- "$TARGET_HOME/.codex/AGENTS.md"
+
 snapshot_tree "$TARGET_HOME/.profile" "$TARGET_HOME/.codex/config.toml" "$FIXTURE_ROOT" \
   >"$TEST_ROOT/local-files.snapshot"
 for _ in fresh repeat; do
-  run_wrapper restow --package codex
+  run_wrapper restow --package codex --skip-preflight
+  if rg -q 'in simulation mode' "$TEST_ROOT/operation.log"; then
+    fail 'The wrapper ran a separate preflight despite --skip-preflight.'
+  fi
   assert_symlink_to "$FIXTURE_ROOT/codex/.codex/AGENTS.md" "$TARGET_HOME/.codex/AGENTS.md"
   assert_unchanged "$TEST_ROOT/local-files.snapshot" \
     "$TARGET_HOME/.profile" "$TARGET_HOME/.codex/config.toml" "$FIXTURE_ROOT"

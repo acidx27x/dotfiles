@@ -230,7 +230,7 @@ main() {
   fi
 
   log_info "Restowing the Codex package into $HOME."
-  "$script_dir/stow.sh" restow --package codex
+  "$script_dir/stow.sh" restow --package codex --skip-preflight
 
   mkdir -p "$roles_target"
   for source in "$roles_source/"*.toml; do

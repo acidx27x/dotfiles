@@ -23,9 +23,10 @@ Files in a package mirror their target paths under `$HOME`. For example,
 ## Deployment Wrapper
 
 `setup/stow.sh` requires GNU Stow and Perl. It resolves the repository from its own path, targets
-`$HOME`, and isolates Stow from user `.stowrc` options. Every operation runs the same planning rules
-in preflight and apply. A conflict stops the operation during preflight. If apply fails after making
-changes, resolve the error and retry the same operation.
+`$HOME`, and isolates Stow from user `.stowrc` options. By default, the wrapper runs a separate
+preflight before applying changes. `--skip-preflight` skips that preview. The apply pass still
+checks for conflicts before changing links. If apply fails after making changes, resolve the error
+and retry the same operation.
 
 ### Deploy Packages
 
