@@ -3,10 +3,10 @@
 Two independent configurations share the same appearance, shortcuts, shell profiles, launch size,
 and English UI. Their notification settings differ to match the supported Terminal version:
 
-| Edition       | Config                  | Dotter package             | Launch |
-| ------------- | ----------------------- | -------------------------- | ------ |
-| Stable 1.25   | `settings.json`         | `windows-terminal`         | `wt`   |
-| Preview 1.26+ | `settings.preview.json` | `windows-terminal-preview` | `wtp`  |
+| Edition       | Config                  | Dotter package             | Launch                |
+| ------------- | ----------------------- | -------------------------- | --------------------- |
+| Stable 1.25   | `settings.json`         | `windows-terminal`         | `WindowsTerminal.exe` |
+| Preview 1.26+ | `settings.preview.json` | `windows-terminal-preview` | `wtp.exe`             |
 
 Stable uses silent taskbar flashing. Preview adds Notification Center toasts and OSC777 support.
 Keep shared preferences aligned when editing the two files; they are ordinary Terminal JSON files.
@@ -204,9 +204,14 @@ defaults in an already configured session:
 
 Both packages are included in Dotter's `all` profile; first deployment reports any existing
 unmanaged settings file as a conflict. Back up that file before replacing it with a managed link.
-Only `settings.json` is linked, leaving portable state files outside the repository. Launch the
-Scoop Start menu shortcut for the desired edition. Scoop provides `wt` for stable and `wtp` for
-Preview; check `Get-Command wt -All` if the old Store edition still opens.
+Only `settings.json` is linked, leaving portable state files outside the repository. Use the launch
+commands above or the Scoop Start menu shortcut for the desired edition.
+
+Use `git-wt` for Worktrunk in PowerShell, including tab completion and directory switching. Both
+Worktrunk and Terminal Stable provide a Scoop shim named `wt.exe`, and package updates can change
+its target. Check with `scoop shim info wt`. If it lists `windows-terminal` as an alternative, run
+`scoop shim alter wt` and select `windows-terminal` to restore `wt` for Stable. Check
+`Get-Command wt -All` if the old Store edition still opens.
 
 Portable Terminal cannot be registered as Windows' default terminal application. Store/MSIX Terminal
 can; it can coexist with Scoop, but uses separate settings and receives separate updates. Scoop's
