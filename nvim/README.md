@@ -85,7 +85,9 @@ history, the previous picker or help. `<Space>p"` browses registers. After `<Spa
 `c/d/s/i/r/t/S` for LSP declarations, definitions, document symbols, implementations, references,
 types or workspace symbols.
 
-File and grep pickers use `Alt+i` to toggle ignore rules while keeping `.git` excluded. `Ctrl+u/d`
+In file and grep pickers, `Alt+c` changes the search root for the current picker. Enter an absolute
+path or a path relative to Neovim's working directory. Tab completes directory paths and Escape
+returns to the same search. `Alt+i` toggles ignore rules while keeping `.git` excluded. `Ctrl+u/d`
 scrolls the preview by half a page and `Ctrl+b/f` by a page. `Alt+o` switches the preview between
 top and right. `Alt+l` wraps result rows and `Alt+w` wraps the preview. `Alt+/`, `Alt+z` and `Alt+p`
 open help, toggle fullscreen and toggle the preview.
@@ -128,6 +130,19 @@ saves the current workspace and restores the selected session. Alt+Backspace del
 switches to the alternate session, Ctrl+y copies it, and Ctrl+d scrolls its preview. Use
 `:AutoSession restore` for the current directory. Session saves close CodeDiff and debugger UI/REPL
 windows. Source buffers and the running debugger are preserved.
+
+### Project tasks and debugging
+
+Start Neovim from the project root. Add project tasks to `.vscode/tasks.json` in VS Code task
+format. Use `:OverseerRun` to choose a task and `:OverseerToggle` to show or hide the task list.
+
+`<Space>dc` offers debug profiles from `.vscode/launch.json` in the current working directory.
+`CodeLLDB: Launch file` and `lldb` or `codelldb` launch profiles with
+`"program": "${command:pickFile}"` prompt for the executable directory. Press Tab to complete an
+absolute or relative directory path. You can enter a linked directory such as `.vscode/run`
+directly. Press Enter to search that directory and select an executable, or Escape to cancel.
+`${command:pickExecutable}` is an alias for the same picker. Set `preLaunchTask` in a debug profile
+to the task's `label` to run it before launching the debugger.
 
 ### Git and quickfix
 

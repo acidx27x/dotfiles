@@ -67,7 +67,7 @@ vim.api.nvim_create_autocmd("TextYankPost", {
 vim.api.nvim_create_autocmd("TermClose", {
   group = augroup,
   callback = function(args)
-    if not vim.api.nvim_buf_is_valid(args.buf) then
+    if not vim.api.nvim_buf_is_valid(args.buf) or vim.b[args.buf].overseer_task then
       return
     end
 

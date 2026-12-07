@@ -36,9 +36,29 @@ map("n", "<C-u>", "<C-u>zz", "page move: up (centered)")
 
 -- Delete without yanking
 --map({ "n", "v" }, "<leader>d", '"_d', "edit: delete without yanking")
+
+-- Group prefixes
+map("n", "<leader>a", "<Nop>", "+Auto-save")
+map("n", "<leader>as", "<Nop>", "+Auto-save")
+map("n", "<leader>b", "<Nop>", "+Buffers")
+map({ "n", "v" }, "<leader>c", "<Nop>", "+Directory and formatting")
 map({ "n", "v" }, "<leader>d", "<Nop>", "+Debug")
+map("n", "<leader>e", "<Nop>", "+Diagnostics")
+map({ "n", "x" }, "<leader>f", "<Nop>", "+Files")
+map("n", "<leader>g", "<Nop>", "+Git")
+map("n", "<leader>h", "<Nop>", "+Harpoon")
+map({ "n", "x" }, "<leader>i", "<Nop>", "+Indentation")
+map("n", "<leader>m", "<Nop>", "+MiniFiles and multicursor")
+map({ "n", "v" }, "<leader>n", "<Nop>", "+Notifications and view")
 map({ "n", "v" }, "<leader>o", "<Nop>", "+Oil file browser")
 map({ "n", "v" }, "<leader>p", "<Nop>", "+Pickers")
+map("n", "<leader>pl", "<Nop>", "+LSP pickers")
+map("n", "<leader>r", "<Nop>", "+Config")
+map("n", "<leader>s", "<Nop>", "+Windows")
+map("n", "<leader>t", "<Nop>", "+Terminal and whitespace")
+map({ "n", "v" }, "<leader>v", "<Nop>", "+View")
+map("n", "<leader>w", "<Nop>", "+Sessions")
+map({ "n", "x" }, "<leader>x", "<Nop>", "+Text operators")
 
 -- Buffer navigation
 map("n", "<leader>bd", function()

@@ -3,6 +3,7 @@ local M = {}
 
 function M.setup()
   require("dap.nvim-dap-config")
+  require("overseer").enable_dap()
 
   -- dap server group
   require("dap.nvim-dap-codelldb-config")

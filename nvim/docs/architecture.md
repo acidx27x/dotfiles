@@ -25,6 +25,11 @@ eager and selects one optional backend when the matching session variable and ex
 present. tmux takes priority. Clipboard selection uses the same mux check. Use the actual hook or
 mapping to verify setup timing. [Native package help](https://neovim.io/doc/user/pack.html)
 
+Overseer registers its commands at startup. The DAP group's setup enables Overseer's `preLaunchTask`
+integration on first use, keeping the debugger deferred when running tasks alone. Overseer owns its
+task output buffers. The global `TermClose` handler skips buffers marked with `b:overseer_task` so
+Neovim can close them without a buffer deletion error.
+
 ### File events and external tools
 
 LSP configurations inherit roots and callbacks from nvim-lspconfig and merge Blink capabilities with
@@ -50,6 +55,23 @@ Conform at setup. Validate editor changes against the
 [schema](../../setup/schemas/nvim-settings.schema.json) and exercise manual formatting plus a save.
 
 ## Integration exceptions
+
+### Debugger UI cleanup
+
+DAP UI closes when nvim-dap clears the last session, including when the adapter disconnects before
+sending an exit event. A queued launch or attach response can arrive after session cleanup, so the
+UI opens only while that session is live. To verify cleanup, run `:DapTerminate` against an adapter
+that answers `terminate` or `disconnect` without sending `exited` or `terminated`. The panes should
+close. An adapter that drops its connection immediately after the launch response should also leave
+no DAP panes behind.
+
+### CodeLLDB executable picker
+
+The CodeLLDB configuration wraps nvim-dap's `dap.expand_variable` listener to route
+`${command:pickFile}` in the `program` field to the adapter's `enrich_config` hook. At the locked
+`cfa2d58` revision, nvim-dap expands that placeholder before it calls the adapter. To verify the
+override, launch an `lldb` profile with the placeholder, enter a link to a sibling directory, and
+select an executable from that directory.
 
 ### Terminal picker handoff
 

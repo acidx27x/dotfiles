@@ -10,6 +10,10 @@ require("gitsigns").setup({
       map("n", key, func, desc, { buf = bufnr })
     end
 
+    map("v", "<leader>g", "<Nop>", "+Git", { buf = bufnr })
+    map("n", "<leader>gi", "<Nop>", "+Inline Git views", { buf = bufnr })
+    map("n", "<leader>gw", "<Nop>", "+Word diff", { buf = bufnr })
+
     -- Navigation
     keyn("]c", function()
       if vim.wo.diff then

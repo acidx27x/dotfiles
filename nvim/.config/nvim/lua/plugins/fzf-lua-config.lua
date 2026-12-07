@@ -1,5 +1,27 @@
 local fzf = require("fzf-lua")
 
+local change_search_root = {
+  fn = function(_, opts)
+    local cwd = opts.cwd or vim.fn.getcwd()
+    local directory = vim.fn.input({
+      prompt = "Search root: ",
+      default = cwd,
+      completion = "dir",
+    })
+    if directory ~= "" then
+      local path = vim.uv.fs_realpath(vim.fs.abspath(directory))
+      if path and vim.fn.isdirectory(path) == 1 then
+        cwd = path
+      else
+        vim.notify("No such search directory: " .. directory, vim.log.levels.WARN)
+      end
+    end
+    opts.__call_fn(vim.tbl_extend("force", opts.__call_opts, { cwd = cwd, resume = true }))
+  end,
+  reuse = true,
+  desc = "change-search-root",
+}
+
 fzf.setup({
   ui_select = {},
   defaults = {
@@ -70,6 +92,7 @@ fzf.setup({
       ["--tiebreak"] = "length",
     },
     actions = {
+      ["alt-c"] = change_search_root,
       ["ctrl-o"] = {
         fn = function(selected, opts)
           if not selected[1] then
@@ -96,6 +119,7 @@ fzf.setup({
     git_icons = true,
     rg_opts = [[--column --line-number --no-heading --color=always --smart-case --max-columns=4096 --hidden --glob "!.git" -e]],
     fzf_opts = { ["--no-hscroll"] = true },
+    actions = { ["alt-c"] = change_search_root },
   },
 })
 
