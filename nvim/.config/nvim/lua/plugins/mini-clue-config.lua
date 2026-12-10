@@ -25,3 +25,17 @@ clue.setup({
   },
   window = { delay = 500, config = { width = 60 } },
 })
+
+vim.api.nvim_create_autocmd({ "FileType", "BufEnter", "RecordingLeave" }, {
+  group = vim.api.nvim_create_augroup("MiniClueQuickfix", {}),
+  desc = "Enable MiniClue in quickfix and location lists",
+  callback = function(args)
+    if vim.bo[args.buf].filetype ~= "qf" then
+      return
+    end
+    clue.ensure_buf_triggers(args.buf)
+    -- MiniClue consumes Enter while showing clues. Keep split jumps and scrolling available.
+    pcall(vim.keymap.del, "n", "<C-w>", { buffer = args.buf })
+    pcall(vim.keymap.del, { "n", "x" }, "z", { buffer = args.buf })
+  end,
+})

@@ -113,6 +113,14 @@ MiniIcons. Both use fzf's dark palette. During an explicit upgrade, review the l
 changes and repeat each affected check in a disposable copy with its workaround removed. Compare the
 behavior before deciding whether to keep the callback.
 
+### MiniClue in quickfix and location lists
+
+MiniClue skips these unlisted buffers by default. Register its triggers for filetype `qf` when a
+list opens, when focus returns to it, and when macro recording ends in it. MiniClue treats Enter as
+confirmation during a query, so leave the `Ctrl+w` and `z` prefixes to Neovim. Open a populated list
+with `:copen` or `:lopen`, then pause after `Space e` to see the list actions. In quickfix, press
+`Ctrl+w` followed by Enter to open the result in a new split.
+
 ## Verification
 
 Copy the config and lockfile, create disposable XDG config/data/state/cache directories and stage
