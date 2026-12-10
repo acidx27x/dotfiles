@@ -8,4 +8,8 @@ if [[ -r "$_zsh_config_dir/homebrew.zsh" ]]; then
   }
 fi
 
+if [[ ! -o interactive ]]; then
+  source-if-exists "$_zsh_config_dir/conf.d/00-paths.zsh" || true
+fi
+
 unset _zsh_config_dir

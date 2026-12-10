@@ -13,6 +13,7 @@ case $- in
     source "$_bash_config_dir/functions.bash"
     source "$_bash_config_dir/env.bash"
     source "$_bash_config_dir/homebrew.bash"
+    source "$_bash_config_dir/conf.d/00-paths.bash"
 
     unset _bash_config_dir
     ;;

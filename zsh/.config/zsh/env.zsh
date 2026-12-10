@@ -102,3 +102,8 @@ export CARGO_INSTALL_ROOT="$RUST_HOME"
 
 # User defined env
 source-if-exists "$(current-file-dir)/local_env.zsh" || true
+
+# Login and interactive startup load this after Homebrew.
+if [[ ! -o interactive && ! -o login ]]; then
+  source-if-exists "${${(%):-%x}:h}/conf.d/00-paths.zsh" || true
+fi
