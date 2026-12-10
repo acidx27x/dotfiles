@@ -31,6 +31,23 @@ reasoning, mode, and other per-agent choices there. Keep the entire object local
 `agent` UI and tool preferences remain shared. If `agent_servers` already appears in SHARED, move it
 to LOCAL before syncing.
 
+## Recover a failed remote server download
+
+Run the installer from the repository root on the remote Linux host or inside WSL, as the user Zed
+connects as. Replace the example with the full stable version requested in your local Zed log,
+including the build number and commit SHA.
+
+```bash
+./setup/zed-server.sh '0.217.3+stable.105.80433cb239e868271457ac376673a5f75bc4adb1'
+```
+
+The script uses `curl` and `gzip` to install the matching GitHub release into `~/.zed_server` on
+x86_64 or ARM64. Reconnect from Zed after the install finishes.
+
+If GitHub is unreachable from the remote host, try setting `"upload_binary_over_ssh": true` on that
+connection in the LOCAL section on your client. Zed will download the server locally and upload it
+over SSH. See [Zed's remote development guide](https://zed.dev/docs/remote-development).
+
 ## Project overrides
 
 Put project-specific settings in that project's `.zed/settings.json`. Global search excludes
