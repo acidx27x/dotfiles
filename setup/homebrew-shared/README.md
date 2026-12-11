@@ -6,13 +6,20 @@
 | Apple Silicon macOS | `macbrew`   | `/opt/homebrew`              |
 
 Use an administrator-controlled checkout and edit its [Brewfile](Brewfile). The starter manifest
-installs GCC, LLVM, CMake, Ninja, and Stow, plus GNU GDB on Linux. Keep these owner accounts
-dedicated to package maintenance and limit developer access to reading and running the tools.
+installs GCC, GNU GDB, Git, and curl. Keep
+these owner accounts dedicated to package maintenance and limit developer access to reading and
+running the tools.
 
-On Linux, install the system compiler, standard build utilities, CA certificates, sudo, and ACL
-utilities. If the system Git or curl is too old, provision compatible versions in
-`/opt/bootstrap/bin` and keep that directory and its ancestors protected from developer writes. See
-the [CentOS 7 guide](centos7.md) for bootstrap and real-host validation.
+On Linux, install the system compiler, standard build utilities, Perl, CA certificates, sudo, and
+ACL utilities. Compatible system Git and curl are sufficient for the first installation. If either
+tool is too old, the administrator can supply it in `/opt/bootstrap/bin`. Keep that directory and
+its ancestors protected from developer writes. The installer and provisioning checks can use those
+binaries through PATH. Homebrew chooses the Git and curl for its own package operations. If Bundle
+reports that it cannot find a compatible tool on a legacy host, provide a compatible system package
+or an existing brewed copy and retry `apply`. Before the first publication, the provisioner tests
+brewed Git and curl over HTTPS as `linuxbrew`. See the [CentOS 7 guide](centos7.md) for real-host
+validation.
+[Homebrew tool selection](https://github.com/Homebrew/brew/blob/HEAD/Library/Homebrew/utils/tool.sh)
 
 On macOS, select working developer tools and run the administrator commands from a native arm64
 shell. Install the Apple Command Line Tools to use the GCC bottle. The installer uses a prefix
@@ -21,7 +28,7 @@ prepared for `macbrew` and runs as that account with sudo disabled.
 
 ## Provision and verify
 
-Run from the repository root.
+Run these commands from the repository root.
 
 ```sh
 ./setup/homebrew-shared/manage.sh plan
@@ -50,27 +57,44 @@ file and the system login PATH.
 
 ## Developer setup
 
-Put this snippet in your Bash or Zsh configuration. Keep the `use` line to opt in on shell startup
-or run it when you need the tools.
+A fresh dotfiles shell on a managed host starts neutral. Configuring a personal Brew identifies the
+installation for `homebrew-path-prepend`. Child shells inherit an active selection. In interactive
+Bash and Zsh, directories prepended by your `conf.d/local_paths.bash` or `conf.d/local_paths.zsh`
+hook take precedence over inherited shared tools. Use `command -v` to see which executable will run.
+In another Bash or Zsh configuration, source the published helper to make the shared commands
+available in that shell.
 
 ```sh
-if [ -r /etc/homebrew-shared/env.sh ]; then
-  . /etc/homebrew-shared/env.sh
-  brew-tools use cmake ninja clangd
-fi
+. /etc/homebrew-shared/env.sh
+homebrew-shared-tool-list
+homebrew-shared-tool-path-prepend cmake ninja clangd
+command -v cmake ninja clangd
+homebrew-shared-tool-path-remove cmake
 ```
 
-- `brew-tools list` shows available paths and the active selections. Use the displayed versioned GCC
-  and G++ command names when choosing compilers explicitly.
-- Added formulae contribute their executable commands from `bin` and `sbin`. If names collide, the
-  starter commands take precedence, followed by the order returned by Homebrew Bundle.
-- `brew-tools use cmake ninja clangd` prefers those commands and passes the selection to child
-  processes. Missing commands produce a warning while available commands are enabled.
-- `brew-tools remove cmake` removes the selection for CMake. A system or personal copy may then
-  become visible.
-- `brew-tools full` activates Homebrew's standard shell environment. In full mode, `remove` reports
-  `remove is available only in selected mode`. Use `brew-tools use` with the desired commands to
-  return to selected mode.
+To select tools at every interactive startup on a managed host, put the
+`homebrew-shared-tool-path-prepend` call in `~/.config/bash/conf.local.d/tools.bash` or
+`~/.config/zsh/conf.local.d/tools.zsh`.
+
+The list shows each executable's path and selection status. Use the displayed versioned GCC and G++
+names for explicit compiler selection. Added formulae contribute executables from `bin` and `sbin`.
+If names collide, starter commands take precedence, followed by Homebrew Bundle order. Selecting
+several commands validates all names together. Removing the last command returns the shell to
+neutral.
+
+```sh
+homebrew-shared-path-prepend
+brew --prefix
+homebrew-shared-path-remove
+```
+
+`homebrew-shared-path-prepend` activates the full shared installation. `homebrew-shared-path-remove`
+clears either full or selected mode. To switch from a personal Brew, first run
+`homebrew-path-remove`. To switch back, clear shared mode and run `homebrew-path-prepend` with your
+personal installation configured. See [personal setup](../../stow.md#set-up-homebrew).
+
+Full mode exposes linked commands in the prefix's `bin` and `sbin`. To select the published Linux
+Git and curl explicitly, run `homebrew-shared-tool-path-prepend git curl`.
 
 ## Deliberate upgrades and removals
 
@@ -80,22 +104,26 @@ and `/etc/homebrew-shared`. On a legacy host, keep the known-good snapshot until
 their builds. A Brewfile records dependencies while the snapshot captures installed versions and
 links.
 
-Set these variables for Linux. On macOS, set the owner, home, and prefix to `macbrew`,
-`/Users/macbrew`, and `/opt/homebrew`, and leave `brew_bootstrap` empty.
+Run these assignments and the function in the same shell. The function invokes Brew by its published
+absolute path with the system PATH. Homebrew selects its own Git and curl.
 
 ```sh
-brew_owner=linuxbrew
-brew_home=/home/linuxbrew
-brew_prefix=/home/linuxbrew/.linuxbrew
-brew_bootstrap=/opt/bootstrap/bin
-brew_path="${brew_bootstrap:+$brew_bootstrap:}/usr/bin:/bin:/usr/sbin:/sbin"
-
+case $(uname -s) in
+  Linux)
+    brew_owner=linuxbrew
+    brew_home=/home/linuxbrew
+    brew_prefix=/home/linuxbrew/.linuxbrew
+    ;;
+  Darwin)
+    brew_owner=macbrew
+    brew_home=/Users/macbrew
+    brew_prefix=/opt/homebrew
+    ;;
+esac
 owner_brew() {
   sudo -u "$brew_owner" /usr/bin/env -i HOME="$brew_home" USER="$brew_owner" \
-    LOGNAME="$brew_owner" PATH="$brew_path" HOMEBREW_NO_SUDO=1 \
+    LOGNAME="$brew_owner" PATH=/usr/bin:/bin:/usr/sbin:/sbin HOMEBREW_NO_SUDO=1 \
     HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 \
-    HOMEBREW_GIT_PATH="$(PATH="$brew_path" command -v git)" \
-    HOMEBREW_CURL_PATH="$(PATH="$brew_path" command -v curl)" \
     /bin/bash -c 'cd /usr && exec "$@"' -- "$brew_prefix/bin/brew" "$@"
 }
 ```
@@ -127,7 +155,7 @@ run. Include a real noninteractive SSH command and repeat after the staged upgra
 check_developer() {
   ssh "$1@host" '
     . /etc/homebrew-shared/env.sh &&
-    brew-tools use cmake ninja clangd &&
+    homebrew-shared-tool-path-prepend cmake ninja clangd &&
     test "$(command -v cmake)" = /etc/homebrew-shared/tools/cmake/cmake &&
     cmake --version && ninja --version && clangd --version
   '

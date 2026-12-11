@@ -2,31 +2,83 @@
 set -euo pipefail
 
 tests=$(cd -- "$(dirname -- "$0")" && pwd -P)
+test_bash=${TEST_BASH:-/bin/bash}
 FIXTURE=$(mktemp -d "${TMPDIR:-/tmp}/shared-brew.XXXXXXXX")
+FIXTURE=$(cd -- "$FIXTURE" && pwd -P)
 export FIXTURE PRIVATE_SENTINEL=must_be_removed
 trap 'rm -rf -- "$FIXTURE"' EXIT
 repo="$FIXTURE/private checkout"
 published="$FIXTURE/etc/homebrew-shared"
+lock="$FIXTURE/etc/.homebrew-shared.lock"
 log="$FIXTURE/result"
-mkdir -p "$repo" "$FIXTURE/etc" "$FIXTURE/bootstrap"
+bootstrap="$FIXTURE/opt/bootstrap/bin"
+mkdir -p "$repo" "$FIXTURE/etc" "$bootstrap" "$FIXTURE/home" "$FIXTURE/Users" \
+  "$FIXTURE/global/bin" "$FIXTURE/system/bin"
 chmod 0700 "$repo"
-cp "$tests"/../{manage.sh,linux.sh,macos.sh,env.sh} "$repo/"
-# Admit this unprivileged process to the temporary copy's apply and check operations.
-sed 's/((EUID == 0))/true/g' "$tests/../manage.sh" >"$repo/manage.sh"
+cp "$tests"/../{manage.sh,linux.sh,macos.sh,paths.sh,env.sh} "$repo/"
+# Admit the fixture user and use the fixture's paths when the copied script runs.
+# shellcheck disable=SC2016
+sed -e 's/((EUID == 0))/true/g' \
+  -e '/^validate_state() {/,/^}/s| /opt| "$FIXTURE"/opt|g' \
+  -e 's|check_directory /home 0|check_directory "$FIXTURE/home" 0|' \
+  -e 's|check_directory /Users 0|check_directory "$FIXTURE/Users" 0|' \
+  -e 's|global_bin=/usr/local/bin|global_bin="$FIXTURE/global/bin"|' \
+  "$tests/../manage.sh" >"$repo/manage.sh"
 case $(uname -s) in
-  Darwin) backend=macos ;;
-  Linux) backend=linux ;;
+  Darwin)
+    backend=macos
+    ;;
+  Linux)
+    backend=linux
+    FIXTURE_GETFACL=$(type -P getfacl)
+    export FIXTURE_GETFACL
+    # Keep both the bootstrap and simulated system network probes offline.
+    # shellcheck disable=SC2016
+    sed 's|^  owner_path=/usr/bin:|  owner_path="$FIXTURE/system/bin":/usr/bin:|' \
+      "$tests/../linux.sh" >"$repo/linux.sh"
+    ;;
   *)
     echo 'Requires Linux or macOS' >&2
     exit 1
     ;;
 esac
 cat "$tests/fixtures/platform.sh" >>"$repo/$backend.sh"
-printf 'brew "cmake"\n' >"$repo/Brewfile"
-cp "$tests/fixtures/brew.sh" "$FIXTURE/bootstrap/brew"
-chmod +x "$FIXTURE/bootstrap/brew"
-cat >"$FIXTURE/bootstrap/curl" <<'STUB'
+if [[ $backend == linux && ${FIXTURE_MACOS_LOCK:-} == 1 ]]; then
+  (
+    # shellcheck source=/dev/null
+    source "$repo/macos.sh"
+    declare -f platform_lock
+  ) >>"$repo/linux.sh"
+fi
+write_brewfile() {
+  printf 'brew "%s"\n' "$@"
+  if [[ $backend == linux ]]; then
+    printf 'brew "git"\nbrew "curl"\n'
+  fi
+}
+write_brewfile cmake >"$repo/Brewfile"
+cp "$tests/fixtures/brew.sh" "$FIXTURE/brew-template"
+cat >"$bootstrap/git" <<'STUB'
 #!/bin/bash
+case "$1" in
+  --version)
+    if [[ -e ${HOME%/*}/old-git ]]; then
+      echo 'git version 1.8.3'
+    else
+      echo 'git version 2.45.0'
+    fi
+    ;;
+  ls-remote) [[ $GIT_TERMINAL_PROMPT == 0 ]] ;;
+  *) exit 2 ;;
+esac
+STUB
+cat >"$bootstrap/curl" <<'STUB'
+#!/bin/bash
+if [[ $1 == --version ]]; then
+  echo 'curl 8.9.0'
+  exit
+fi
+[[ " $* " != *' --output /dev/null '* ]] || exit 0
 # Return the installer contents to the administrator staging the script.
 cat <<'INSTALLER'
 set -eu
@@ -35,99 +87,216 @@ root=${HOME%/*}
 [[ $NONINTERACTIVE == 1 && $HOMEBREW_NO_SUDO == 1 ]]
 echo bootstrap >>"$HOME/installations"
 mkdir -p "$root/prefix/bin"
-cp "$root/bootstrap/brew" "$root/prefix/bin/brew"
+cp "$root/brew-template" "$root/prefix/bin/brew"
 [[ ! -e $root/fail-bootstrap ]]
 INSTALLER
 STUB
-chmod +x "$FIXTURE/bootstrap/curl"
+chmod +x "$FIXTURE/brew-template" "$bootstrap"/{git,curl}
+cp -p "$bootstrap"/{git,curl} "$FIXTURE/system/bin"
 
-run() { /bin/bash "$repo/manage.sh" "$@" >"$log" 2>&1 || {
+run() { "$test_bash" "$repo/manage.sh" "$@" >"$log" 2>&1 || {
   cat "$log" >&2
   return 1
 }; }
 reject() {
-  if /bin/bash "$repo/manage.sh" "$1" >"$log" 2>&1; then
-    echo "Expected $1 to fail" >&2
+  local status=0
+  "$test_bash" "$repo/manage.sh" "$1" >"$log" 2>"$FIXTURE/stderr" || status=$?
+  if [[ $status != 1 ]]; then
+    echo "Expected $1 to exit 1, got $status" >&2
+    cat "$FIXTURE/stderr" >&2
     exit 1
   fi
-  grep -F -- "$2" "$log" >/dev/null || {
-    cat "$log" >&2
-    exit 1
-  }
+  local message
+  shift
+  for message in "$@"; do
+    grep -F -- "$message" "$FIXTURE/stderr" >/dev/null || {
+      cat "$FIXTURE/stderr" >&2
+      exit 1
+    }
+  done
+  [[ $(grep -c '^homebrew-shared:' "$FIXTURE/stderr") == 1 ]]
+}
+
+reject_global_brew() {
+  local action="$1" global="$FIXTURE/global/bin"
+  printf '#!/bin/sh\necho neighbor\n' >"$global/neighbor"
+  chmod 0755 "$global/neighbor"
+  ln -s ../../prefix/bin/brew "$global/brew"
+  reject "$action" "$global/brew points to $FIXTURE/prefix/bin/brew" \
+    'Ask the administrator to resolve this link'
+  [[ $(readlink "$global/brew") == ../../prefix/bin/brew ]]
+  [[ $("$global/neighbor") == neighbor ]]
+  rm "$global/brew"
 }
 
 run plan
 [[ -z $(ls -A "$FIXTURE/etc") && ! -e $FIXTURE/prefix && ! -e $FIXTURE/account ]]
+reject_global_brew apply
+[[ ! -e $published && ! -e $FIXTURE/account && ! -e $lock ]]
+mkdir "$FIXTURE/etc/paths.d"
+ln -s ../../prefix/bin "$FIXTURE/etc/paths.d/homebrew"
+reject apply "$FIXTURE/etc/paths.d/homebrew points to $FIXTURE/prefix/bin" 'Ask the administrator to resolve this link'
+[[ $(readlink "$FIXTURE/etc/paths.d/homebrew") == ../../prefix/bin && ! -e $lock ]]
+rm "$FIXTURE/etc/paths.d/homebrew"
+ln -s "$lock" "$FIXTURE/etc/paths.d/homebrew"
+reject apply "$FIXTURE/etc/paths.d/homebrew points to $lock" 'Ask the administrator to resolve this link'
+[[ $(readlink "$FIXTURE/etc/paths.d/homebrew") == "$lock" && ! -e $lock ]]
+rm "$FIXTURE/etc/paths.d/homebrew"
+rmdir "$FIXTURE/etc/paths.d"
+ln -s "$FIXTURE/global/bin/neighbor" "$lock"
+reject apply "Invalid lock file $lock. Move the conflicting entry aside and retry apply."
+[[ $(readlink "$lock") == "$FIXTURE/global/bin/neighbor" ]]
+[[ $(find "$FIXTURE/global/bin/neighbor" -perm 0755 -print) == "$FIXTURE/global/bin/neighbor" ]]
+rm "$lock"
 mkdir "$FIXTURE/prefix"
-reject apply 'has no dedicated account'
+reject apply 'has no dedicated account' 'restore the dedicated owner before apply'
 [[ ! -e $published && ! -e $FIXTURE/account ]]
+[[ $(find "$lock" -perm 0600 -print) == "$lock" ]]
+ln "$lock" "$FIXTURE/initial-lock"
 rmdir "$FIXTURE/prefix"
+if [[ $backend == linux && ${FIXTURE_MACOS_LOCK:-} == 1 ]]; then
+  touch "$FIXTURE/lock-tool-error"
+  reject apply 'Cannot acquire the shared Homebrew apply lock (exit 73)' 'Repair lockf or system Perl'
+  rm "$FIXTURE/lock-tool-error"
+fi
 
+touch "$FIXTURE/account"
+mkdir "$FIXTURE/prefix"
+ln -s "$FIXTURE/global/bin" "$FIXTURE/prefix/bin"
+reject apply "$FIXTURE/prefix/bin points outside $FIXTURE/prefix to $FIXTURE/global/bin" \
+  'Resolve the link before retrying.'
+[[ $(readlink "$FIXTURE/prefix/bin") == "$FIXTURE/global/bin" && ! -e $published ]]
+[[ $("$FIXTURE/global/bin/neighbor") == neighbor && ! -e $FIXTURE/global/bin/brew ]]
+rm "$FIXTURE/prefix/bin"
+if [[ $backend == linux ]]; then
+  touch "$FIXTURE/old-git"
+  reject apply "Git at $bootstrap/git reports git version 1.8.3." \
+    'Install Git 2.30.0 or newer and retry apply.'
+  [[ ! -e $published ]]
+  rm "$FIXTURE/old-git"
+  mv "${bootstrap%/*}" "$FIXTURE/bootstrap-removed"
+  run plan
+  [[ ! -e $published && ! -e ${bootstrap%/*} ]]
+fi
+
+chmod u-w "$FIXTURE/prefix"
+reject apply "$FIXTURE/prefix is unwritable by testbrew. Restore owner write permission and retry apply."
+[[ -d $published && ! -e $published/env.sh && ! -e $FIXTURE/owner/installations ]]
+chmod u+w "$FIXTURE/prefix"
 touch "$FIXTURE/fail-bootstrap"
 reject apply 'installer failed'
 [[ -x $FIXTURE/prefix/bin/brew && -d $published && ! -e $published/env.sh ]]
-# The personal installer must respect the first-install marker even if brew already exists.
-personal="$FIXTURE/personal checkout"
-mkdir -p "$personal/setup" "$personal/brew/.config/homebrew" "$FIXTURE/personal/bin"
-cp "$repo/Brewfile" "$personal/brew/.config/homebrew/Brewfile"
-sed -e "s|/etc/homebrew-shared|$published|g" -e "s|/opt/homebrew|$FIXTURE/prefix|g" \
-  -e "s|/home/linuxbrew/\.linuxbrew|$FIXTURE/prefix|g" -e 's/((EUID != 0))/true/' \
-  "$tests/../../homebrew.sh" >"$personal/setup/homebrew.sh"
-if HOME="$FIXTURE/personal" PATH="$FIXTURE/prefix/bin:$PATH" \
-  HOMEBREW_PREFIX="$FIXTURE/prefix" HOMEBREW_BREW_FILE='' \
-  /bin/bash "$personal/setup/homebrew.sh" --dry-run >"$log" 2>&1; then
-  echo 'Personal installer accepted an incomplete shared installation' >&2
-  exit 1
-fi
-grep -F 'managed by the administrator' "$log" >/dev/null
-cp "$FIXTURE/bootstrap/brew" "$FIXTURE/personal/bin/brew"
-HOME="$FIXTURE/personal" HOMEBREW_BREW_FILE="$FIXTURE/personal/bin/brew" \
-  /bin/bash "$personal/setup/homebrew.sh" --dry-run >"$log" 2>&1
-grep -F "Using Homebrew: $FIXTURE/personal/bin/brew" "$log" >/dev/null
-HOME="$FIXTURE/personal" HOMEBREW_BREW_FILE='' HOMEBREW_PREFIX="$FIXTURE/personal" /bin/bash \
-  "$personal/setup/homebrew.sh" --dry-run >"$log" 2>&1
-grep -F "Using Homebrew: $FIXTURE/personal/bin/brew" "$log" >/dev/null
-
+grep -F 'with sudo disabled. Fix the installer error and retry apply.' "$FIXTURE/stderr" >/dev/null
 rm "$FIXTURE/fail-bootstrap"
+if [[ $backend == linux ]]; then
+  touch "$FIXTURE/owner/fail-bundle-curl"
+  reject apply 'Homebrew Bundle failed (exit 19). Resolve the error and retry apply.'
+  [[ -f $published/.bootstrap-complete && ! -e $published/.bootstrap-tools-ready &&
+    ! -e $published/env.sh ]]
+  [[ -x $FIXTURE/prefix/opt/git/bin/git && -x $FIXTURE/prefix/opt/curl/bin/curl ]]
+  rm "$FIXTURE/owner/fail-bundle-curl"
+  for tool in git curl; do
+    touch "$FIXTURE/owner/fail-brewed-$tool-https"
+    reject apply "$FIXTURE/prefix/opt/$tool/bin/$tool failed to reach" \
+      'Fix HTTPS access and retry apply.' "Fixture $tool HTTPS failure"
+    [[ -f $published/.bootstrap-complete && ! -e $published/.bootstrap-tools-ready &&
+      ! -e $published/env.sh && ! -e $published/Brewfile && ! -e $published/tools &&
+      ! -e ${bootstrap%/*} ]]
+    [[ -z $(find "$published" -name '.apply.*' -print) ]]
+    rm "$FIXTURE/owner/fail-brewed-$tool-https"
+  done
+fi
 run apply
 [[ $(wc -l <"$FIXTURE/owner/installations") -eq 2 ]]
+if [[ $backend == linux ]]; then
+  grep -F 'system bundle install --no-upgrade' "$FIXTURE/owner/brew-operations" >/dev/null
+  grep -F 'system bundle check --no-upgrade' "$FIXTURE/owner/brew-operations" >/dev/null
+  [[ -f $published/.bootstrap-tools-ready && ! -e ${bootstrap%/*} ]]
+  touch "$FIXTURE/owner/fail-brewed-git-https" "$FIXTURE/owner/fail-brewed-curl-https"
+fi
 run check
+if [[ $backend == linux ]]; then
+  rm "$FIXTURE/owner/fail-brewed-git-https" "$FIXTURE/owner/fail-brewed-curl-https"
+fi
 cmp "$repo/Brewfile" "$published/Brewfile"
 cmp "$repo/env.sh" "$published/env.sh"
 [[ $("$published/tools/cmake/cmake") == 'cmake 1' ]]
+reject_global_brew apply
+ln -s "$FIXTURE/global/bin" "$FIXTURE/prefix/sbin"
+reject apply "$FIXTURE/prefix/sbin points outside $FIXTURE/prefix to $FIXTURE/global/bin" \
+  'Resolve the link before retrying.'
+[[ $(readlink "$FIXTURE/prefix/sbin") == "$FIXTURE/global/bin" ]]
+[[ $("$FIXTURE/global/bin/neighbor") == neighbor && ! -e $FIXTURE/global/bin/brew ]]
+rm "$FIXTURE/prefix/sbin"
+mkdir -p "$FIXTURE/prefix/share"
+ln -s "$FIXTURE/global/bin" "$FIXTURE/prefix/share/lua"
+reject apply "$FIXTURE/prefix/share/lua points outside $FIXTURE/prefix to $FIXTURE/global/bin" \
+  'Resolve the link before retrying.'
+[[ $(readlink "$FIXTURE/prefix/share/lua") == "$FIXTURE/global/bin" ]]
+[[ $("$FIXTURE/global/bin/neighbor") == neighbor ]]
+rm "$FIXTURE/prefix/share/lua"
 run apply
 grep -Fx None "$log" >/dev/null
-(
-  # shellcheck source=/dev/null
-  source "$tests/../$backend.sh"
-  exec 9>>"$FIXTURE/etc/.homebrew-shared.lock"
-  platform_lock
-  reject apply 'Another shared Homebrew apply'
-)
+chmod 0644 "$lock"
+if [[ $backend == macos ]]; then
+  chmod +a 'everyone allow read' "$lock"
+fi
+touch "$FIXTURE/pause-publish"
+"$test_bash" "$repo/manage.sh" apply >"$FIXTURE/holding-apply" 2>&1 &
+holding_pid=$!
+for ((attempt = 0; attempt < 100; attempt++)); do
+  [[ -e $FIXTURE/publish-ready ]] && break
+  kill -0 "$holding_pid" 2>/dev/null || break
+  sleep 0.1
+done
+[[ -e $FIXTURE/publish-ready ]] || {
+  cat "$FIXTURE/holding-apply" >&2
+  exit 1
+}
+reject apply 'Another shared Homebrew apply' 'Wait for it to finish and retry.'
+if [[ $backend == linux && ${FIXTURE_MACOS_LOCK:-} == 1 ]]; then
+  touch "$FIXTURE/no-lockf"
+  reject apply 'Another shared Homebrew apply' 'Wait for it to finish and retry.'
+  rm "$FIXTURE/no-lockf"
+fi
+[[ $(find "$lock" -perm 0600 -print) == "$lock" ]]
+if [[ $backend == macos ]]; then
+  [[ -z $(find "$lock" -acl -print) ]]
+fi
+kill -TERM "$holding_pid"
+status=0
+wait "$holding_pid" || status=$?
+[[ $status -eq 143 ]] || {
+  cat "$FIXTURE/holding-apply" >&2
+  exit 1
+}
+[[ -z $(find "$published" -name '.apply.*' -print) ]]
+[[ "$lock" -ef "$FIXTURE/initial-lock" ]]
 
 printf 'brew "ninja"\n' >>"$repo/Brewfile"
 touch "$FIXTURE/owner/fail-bundle"
-reject apply 'Homebrew Bundle failed'
+reject apply 'Homebrew Bundle failed' 'Resolve the error and retry apply.'
 grep -Fx -- '-fixture-lib 1' "$log" >/dev/null
 grep -Fx -- '+fixture-lib 2' "$log" >/dev/null
-[[ ! -e $published/tools/ninja && $(cat "$published/Brewfile") == 'brew "cmake"' ]]
+[[ ! -e $published/tools/ninja && $(cat "$published/Brewfile") == "$(write_brewfile cmake)" ]]
+[[ -z $(find "$published" -name '.apply.*' -print) ]]
 rm "$FIXTURE/owner/fail-bundle"
 run apply
 run check
 
 chmod o+w "$FIXTURE/prefix/Cellar/ninja/1/bin/ninja"
-reject check 'permission'
+reject check 'permission' 'Review owner and write access and retry.'
 chmod o-w "$FIXTURE/prefix/Cellar/ninja/1/bin/ninja"
 mkdir -p "$FIXTURE/external/bin"
 cp "$FIXTURE/prefix/opt/ninja/bin/ninja" "$FIXTURE/external/bin/"
 mv "$FIXTURE/prefix/opt/ninja" "$FIXTURE/prefix/opt/saved"
 ln -s "$FIXTURE/external" "$FIXTURE/prefix/opt/ninja"
-reject check 'escapes'
+reject check 'escapes' 'Repair the link and retry.'
 rm "$FIXTURE/prefix/opt/ninja"
 mv "$FIXTURE/prefix/opt/saved" "$FIXTURE/prefix/opt/ninja"
 if [[ $backend == macos ]]; then
   chmod +a 'everyone allow add_file,delete_child' "$published/tools"
-  reject check 'ACL'
+  reject check 'ACL' 'Correct the entries listed above and retry.'
   chmod -N "$published/tools"
 fi
 
@@ -148,21 +317,94 @@ fi
       exit 1
     fi
     grep -F 'Conflicting ACL' "$log" >/dev/null
+    grep -F 'Correct those entries and retry.' "$log" >/dev/null
   done
 )
 
-printf 'brew "ninja"\nbrew "extra-tool"\n' >"$repo/Brewfile"
-reject check 'Published Brewfile differs'
+write_brewfile ninja extra-tool >"$repo/Brewfile"
+reject check 'Published Brewfile differs' 'Run apply to update it.'
 run apply
 [[ -x $FIXTURE/prefix/opt/cmake/bin/cmake && ! -e $published/tools/cmake ]]
 run check
+if [[ $backend == linux ]]; then
+  [[ -f $published/.bootstrap-tools-ready ]]
+  [[ ! -e ${bootstrap%/*} ]]
+  touch "$FIXTURE/owner/broken-curl"
+  reject check "curl at $FIXTURE/prefix/opt/curl/bin/curl cannot run as testbrew."
+  grep -F 'Repair that executable and retry apply.' "$FIXTURE/stderr" >/dev/null
+  rm "$FIXTURE/owner/broken-curl"
+  : >"$FIXTURE/owner/brew-operations"
+  run apply
+  run check
+  if grep -Evq '^system ' "$FIXTURE/owner/brew-operations"; then
+    cat "$FIXTURE/owner/brew-operations" >&2
+    exit 1
+  fi
+  grep -F 'system bundle install --no-upgrade' "$FIXTURE/owner/brew-operations" >/dev/null
+  grep -F 'system bundle check --no-upgrade' "$FIXTURE/owner/brew-operations" >/dev/null
+  sed -e "s|/etc/homebrew-shared|$published|g" \
+    -e "s|/home/linuxbrew/\.linuxbrew|$FIXTURE/prefix|g" \
+    "$published/env.sh" >"$FIXTURE/developer-env.sh"
+  # shellcheck disable=SC2016
+  /usr/bin/env -i HOME="$FIXTURE/developer" PATH=/usr/bin:/bin FIXTURE="$FIXTURE" \
+    "$test_bash" -ec '
+      source "$FIXTURE/developer-env.sh"
+      homebrew-shared-path-prepend
+      [[ $(command -v brew) == "$FIXTURE/prefix/bin/brew" ]]
+      [[ :$PATH: != *:"$FIXTURE/prefix/opt/git/bin":* ]]
+      [[ :$PATH: != *:"$FIXTURE/prefix/opt/curl/bin":* ]]
+      homebrew-shared-path-remove
+      homebrew-shared-tool-path-prepend git curl
+      [[ $(command -v git) == "$FIXTURE/etc/homebrew-shared/tools/git/git" ]]
+      [[ $(command -v curl) == "$FIXTURE/etc/homebrew-shared/tools/curl/curl" ]]
+      [[ $(git --version) == "git version 2.45.0" && $(curl --version) == "curl 8.9.0" ]]
+    '
+  # Run the documented owner helper against the same published environment.
+  # shellcheck disable=SC2016
+  awk '/^case \$\(uname -s\) in$/ { snippet=1 } snippet && /^```$/ { exit } snippet' \
+    "$tests/../README.md" |
+    sed -e 's|brew_owner=linuxbrew|brew_owner=testbrew|' \
+      -e 's|brew_home=/home/linuxbrew$|brew_home="$FIXTURE/owner"|' \
+      -e 's|brew_prefix=/home/linuxbrew/\.linuxbrew|brew_prefix="$FIXTURE/prefix"|' \
+      >"$FIXTURE/owner-upgrade.sh"
+  (
+    # shellcheck disable=SC2329
+    sudo() {
+      [[ $1 == -u && $2 == testbrew ]] || return 2
+      shift 2
+      "$@"
+    }
+    # shellcheck source=/dev/null
+    source "$FIXTURE/owner-upgrade.sh"
+    owner_brew update
+    owner_brew bundle upgrade --file="$published/Brewfile"
+  ) >"$log"
+  grep -F 'system update' "$FIXTURE/owner/brew-operations" >/dev/null
+  grep -F 'system bundle upgrade' "$FIXTURE/owner/brew-operations" >/dev/null
+  # The adoption scenario below models a host migrating from bootstrap.
+  mv "$FIXTURE/bootstrap-removed" "${bootstrap%/*}"
+fi
 [[ $("$published/tools/extra-tool/extra-tool") == 'extra-tool 1' ]]
 mv "$published" "$FIXTURE/old-publication"
-touch "$FIXTURE/fail-bootstrap"
-run apply
+touch "$FIXTURE/fail-bootstrap" "$FIXTURE/interrupt-stage"
+status=0
+"$test_bash" "$repo/manage.sh" apply >"$log" 2>&1 || status=$?
+[[ $status -eq 143 ]]
 grep -F 'Using the existing Homebrew' "$log" >/dev/null
+[[ -f $published/.bootstrap-complete && ! -e $published/env.sh ]]
+[[ -z $(find "$published" -name '.apply.*' -print) ]]
+rm "$FIXTURE/interrupt-stage"
+run apply
 [[ $(wc -l <"$FIXTURE/owner/installations") -eq 2 ]]
 run check
 mv "$repo" "$FIXTURE/checkout-offline"
 [[ $("$published/tools/ninja/ninja") == 'ninja 1' ]]
-printf 'Provisioning fixture passed on %s\n' "$(uname -s)"
+[[ "$lock" -ef "$FIXTURE/initial-lock" ]]
+if [[ $backend == linux && ${FIXTURE_MACOS_LOCK:-} == 1 ]]; then
+  printf 'Provisioning fixture passed with the macOS lockf contract on Linux\n'
+else
+  printf 'Provisioning fixture passed on %s\n' "$(uname -s)"
+  if [[ $backend == linux ]]; then
+    FIXTURE_MACOS_LOCK=1 "$test_bash" "$0"
+  fi
+fi

@@ -62,14 +62,20 @@ source-first() {
   return 1
 }
 
-# Source all readable *.bash files from one or more directories.
+# Source readable *.bash files from one or more directories in order.
 source-conf-dirs() {
-  local dir file
+  _source_conf_dirs '' "$@"
+}
+
+_source_conf_dirs() {
+  local skip_file=$1 dir file
   local -a files
   local had_nullglob=0
   local had_failglob=0
   local source_status=0
   local LC_COLLATE=C
+
+  shift
 
   shopt -q nullglob && had_nullglob=1
   shopt -q failglob && had_failglob=1
@@ -83,7 +89,7 @@ source-conf-dirs() {
     files=("$dir"/*.bash)
 
     for file in "${files[@]}"; do
-      [[ -f "$file" && -r "$file" ]] || continue
+      [[ $file != "$skip_file" && -f $file && -r $file ]] || continue
       source "$file" || {
         source_status=1
         printf 'WARNING, %s: %s source failed\n' \

@@ -2,21 +2,78 @@
 # Simulate a dependency update partway through Bundle, persisting each installed keg.
 set -eu
 prefix=${0%/bin/brew}
+if [[ $1 == shellenv ]]; then
+  printf 'export HOMEBREW_PREFIX=%q HOMEBREW_CELLAR=%q HOMEBREW_REPOSITORY=%q\n' \
+    "$prefix" "$prefix/Cellar" "$prefix/Homebrew"
+  exit
+fi
 [[ $PWD == /usr && $USER == testbrew && $HOME == "${prefix%/*}/owner" ]]
 [[ $HOMEBREW_NO_SUDO == 1 && $HOMEBREW_NO_AUTO_UPDATE == 1 && $HOMEBREW_NO_INSTALL_CLEANUP == 1 ]]
 [[ -z ${PRIVATE_SENTINEL:-} ]]
+[[ -z ${HOMEBREW_GIT_PATH+x} && -z ${HOMEBREW_CURL_PATH+x} ]]
+[[ -z ${HOMEBREW_FORCE_BREWED_GIT+x} && -z ${HOMEBREW_FORCE_BREWED_CURL+x} ]]
+system_path=/usr/bin:/bin:/usr/sbin:/sbin
+fixture_system_path="${prefix%/*}/system/bin:$system_path"
+case $PATH in
+  "${prefix%/*}/opt/bootstrap/bin:$system_path" | "${prefix%/*}/opt/bootstrap/bin:$fixture_system_path")
+    printf 'bootstrap %s\n' "$*" >>"$HOME/brew-operations"
+    ;;
+  "$system_path" | "$fixture_system_path")
+    printf 'system %s\n' "$*" >>"$HOME/brew-operations"
+    ;;
+  *) exit 88 ;;
+esac
 
 install_tool() {
   local name=$1 version=$2
   mkdir -p "$prefix/Cellar/$name/$version/bin" "$prefix/opt"
-  printf '#!/bin/sh\necho "%s %s"\n' "$name" "$version" >"$prefix/Cellar/$name/$version/bin/$name"
-  chmod 0755 "$prefix/Cellar/$name/$version/bin/$name"
+  local executable="$prefix/Cellar/$name/$version/bin/$name"
+  case "$name" in
+    git)
+      cat >"$executable" <<'GIT'
+#!/bin/sh
+case "$1" in
+  --version) echo 'git version 2.45.0' ;;
+  ls-remote)
+    test "$GIT_TERMINAL_PROMPT" = 0 && test "$2" = https://github.com/Homebrew/brew.git &&
+      test "$3" = HEAD || exit 2
+    if test -f "$HOME/fail-brewed-git-https"; then
+      echo 'Fixture git HTTPS failure' >&2
+      exit 18
+    fi
+    ;;
+  *) echo 'git 1' ;;
+esac
+GIT
+      ;;
+    curl)
+      cat >"$executable" <<'CURL'
+#!/bin/sh
+case "$1" in
+  --version)
+    test ! -f "$HOME/broken-curl" || exit 18
+    echo 'curl 8.9.0'
+    ;;
+  -q)
+    if test -f "$HOME/fail-brewed-curl-https"; then
+      echo 'Fixture curl HTTPS failure' >&2
+      exit 18
+    fi
+    ;;
+  *) echo 'curl 1' ;;
+esac
+CURL
+      ;;
+    *) printf '#!/bin/sh\necho "%s %s"\n' "$name" "$version" >"$executable" ;;
+  esac
+  chmod 0755 "$executable"
   ln -sfn "../Cellar/$name/$version" "$prefix/opt/$name"
 }
 
 case "$1" in
   --prefix) echo "$prefix" ;;
   --version) echo 'Homebrew fixture' ;;
+  update) : ;;
   list)
     [[ "$*" == 'list --formula --versions' ]]
     for keg in "$prefix"/opt/*; do
@@ -30,8 +87,8 @@ case "$1" in
     # A separate owner could not read the mode-0700 checkout.
     [[ $manifest == "${prefix%/*}/etc/homebrew-shared/"* && -r $manifest ]]
     case "$2" in
-      install)
-        [[ $3 == --no-upgrade ]]
+      install | upgrade)
+        [[ $2 == upgrade || $3 == --no-upgrade ]]
         while read -r _ name; do
           name=${name//\"/}
           version=1
@@ -42,6 +99,13 @@ case "$1" in
             install_tool fixture-lib 1
           fi
           install_tool "$name" "$version"
+          if [[ $name == curl && -e $HOME/fail-bundle-curl ]]; then
+            touch "$HOME/broken-curl"
+            exit 19
+          fi
+          if [[ $name == curl ]]; then
+            rm -f "$HOME/broken-curl"
+          fi
         done <"$manifest"
         ;;
       check)

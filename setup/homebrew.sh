@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-set -Eeuo pipefail
+set -euo pipefail
 
 readonly HOMEBREW_INSTALL_URL="https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh"
 DRY_RUN=false
@@ -10,8 +10,9 @@ usage() {
   cat <<'EOF'
 Usage: setup/homebrew.sh [--dry-run] [--help]
 
-Set up Homebrew and link the repository's configuration when needed.
-Install missing entries from the global Brewfile.
+Set up Homebrew on Linux or native Apple Silicon macOS and link the repository's configuration.
+Install missing entries from the global Brewfile. On a shared host, set
+HOMEBREW_BREW_FILE or HOMEBREW_PREFIX to an existing personal installation.
 
 Options:
   --dry-run  Show the planned operations without changing files or downloading anything.
@@ -27,18 +28,15 @@ log_dry_run() {
   printf '[DRY-RUN] %s\n' "$*" >&2
 }
 
-die() {
+fail_with_status() {
+  local status=$1
+  shift
   printf '[ERROR] %s\n' "$*" >&2
-  exit 1
+  exit "$status"
 }
 
-on_error() {
-  local status=$?
-  local line="${BASH_LINENO[0]:-${LINENO}}"
-
-  trap - ERR
-  printf '[ERROR] Setup failed near line %s (exit %s).\n' "$line" "$status" >&2
-  exit "$status"
+fail() {
+  fail_with_status 1 "$@"
 }
 
 cleanup() {
@@ -47,14 +45,13 @@ cleanup() {
   fi
 }
 
-trap on_error ERR
 trap cleanup EXIT
 
 require_command() {
   local command_name="$1"
 
   command -v "$command_name" >/dev/null 2>&1 ||
-    die "Required command not found: $command_name"
+    fail "Required command not found: $command_name. Install it and rerun setup/homebrew.sh."
 }
 
 parse_args() {
@@ -68,7 +65,7 @@ parse_args() {
         exit 0
         ;;
       *)
-        die "Unknown argument: $1"
+        fail "Unknown argument: $1. Run setup/homebrew.sh --help for usage."
         ;;
     esac
     shift
@@ -76,53 +73,60 @@ parse_args() {
 }
 
 find_brew() {
-  local candidate
-  local platform="$1"
-  local managed_prefix="$2"
-
-  if [[ -n "$managed_prefix" ]]; then
-    for candidate in "${HOMEBREW_BREW_FILE:-}" \
-      "${HOMEBREW_PREFIX:+${HOMEBREW_PREFIX%/}/bin/brew}"; do
-      if [[ -f "$candidate" && -x "$candidate" && "$candidate" != "$managed_prefix/"* &&
-        ! "$candidate" -ef "$managed_prefix/bin/brew" &&
-        ! "$candidate" -ef "$managed_prefix/Homebrew/bin/brew" ]]; then
-        printf '%s\n' "$candidate"
-        return
-      fi
-    done
-    return 1
-  fi
-
-  if [[ -n ${HOMEBREW_BREW_FILE:-} && -x "$HOMEBREW_BREW_FILE" ]]; then
-    printf '%s\n' "$HOMEBREW_BREW_FILE"
+  local platform=$1 standard=$2 candidate
+  local -a candidates=("$standard/bin/brew")
+  if candidate=$(type -P brew); then
+    printf '%s\n' "$candidate"
     return
   fi
+  [[ $platform != Linux ]] || candidates+=("$HOME/.linuxbrew/bin/brew")
+  for candidate in "${candidates[@]}"; do
+    if [[ -f $candidate && -x $candidate ]]; then
+      printf '%s\n' "$candidate"
+      return
+    fi
+  done
+  return 1
+}
 
-  if command -v brew >/dev/null 2>&1; then
-    command -v brew
-    return
+personal_prefix() {
+  local candidate=$1 managed=$2 resolved reported physical
+  local remedy='Set HOMEBREW_BREW_FILE to your personal brew executable and retry.'
+  [[ -f $candidate && -x $candidate ]] || fail "No executable at $candidate. $remedy"
+  if [[ -n $managed ]]; then
+    resolved=$(resolve_destination "$candidate") || fail "Cannot resolve $candidate. $remedy"
+    if [[ $candidate == "$managed/"* ]]; then
+      fail "$candidate belongs to the managed installation at $managed. $remedy"
+    fi
+    if [[ -d $managed ]]; then
+      managed=$(resolve_destination "$managed") ||
+        fail "Cannot inspect $managed. Ask the administrator to check its permissions."
+    fi
+    if [[ $resolved == "$managed/"* || $candidate -ef "$managed/bin/brew" ||
+      $candidate -ef "$managed/Homebrew/bin/brew" ]]; then
+      fail "$candidate resolves to $resolved in the managed installation at $managed. $remedy"
+    fi
   fi
 
-  case "$platform" in
-    Darwin)
-      for candidate in /opt/homebrew/bin/brew /usr/local/bin/brew; do
-        if [[ -x "$candidate" ]]; then
-          printf '%s\n' "$candidate"
-          return
-        fi
-      done
-      ;;
-    Linux)
-      for candidate in /home/linuxbrew/.linuxbrew/bin/brew "$HOME/.linuxbrew/bin/brew"; do
-        if [[ -x "$candidate" ]]; then
-          printf '%s\n' "$candidate"
-          return
-        fi
-      done
+  reported=$("$candidate" --prefix) || fail_with_status "$?" "$candidate --prefix failed. $remedy"
+  [[ $reported == /* && -d $reported ]] ||
+    fail "$candidate reported an invalid prefix '$reported'. $remedy"
+  physical=$(resolve_destination "$reported") ||
+    fail "Cannot access the prefix $reported reported by $candidate. $remedy"
+  if [[ -n $managed && ($physical == "$managed" || $physical == "$managed/"*) ]]; then
+    fail "$candidate reports $reported, which resolves to $physical in the managed installation." \
+      "$remedy"
+  fi
+  case $physical in
+    / | /usr | /usr/local | /etc | /etc/* | /private/etc | /private/etc/* | \
+      /bin | /bin/* | /sbin | /sbin/* | /usr/bin | /usr/bin/* | /usr/sbin | /usr/sbin/* | \
+      /usr/local/bin | /usr/local/bin/* | /usr/local/sbin | /usr/local/sbin/*)
+      fail "$candidate reports $reported. Setup would write into system directories at $physical." \
+        'Use a separate personal Homebrew prefix and retry.'
       ;;
   esac
-
-  return 1
+  validate_prefix_write_paths "$physical"
+  printf '%s\n' "$reported"
 }
 
 main() {
@@ -135,41 +139,51 @@ main() {
   local dotfiles_root
   local managed_prefix=""
   local needs_stow=true
-  local platform
+  local platform architecture standard_prefix
   local script_dir
-  local stow_bin
+  local status stow_bin
   local xdg_config_home
 
   parse_args "$@"
   require_command uname
 
-  platform="$(uname -s)"
+  platform="$(uname -s)" || fail_with_status "$?" 'uname -s failed. Repair uname and retry.'
   case "$platform" in
-    Darwin | Linux) ;;
-    *)
-      die "Unsupported platform: $platform"
+    Darwin)
+      architecture=$(uname -m) || fail_with_status "$?" 'uname -m failed. Repair uname and retry.'
+      [[ $architecture == arm64 ]] ||
+        fail "macOS Homebrew setup requires Apple Silicon (current architecture: $architecture)." \
+          'Use a native arm64 shell on an Apple Silicon Mac.'
+      standard_prefix=/opt/homebrew
       ;;
+    Linux) standard_prefix=/home/linuxbrew/.linuxbrew ;;
+    *) fail "Unsupported platform: $platform. Run this setup on Linux or native Apple Silicon macOS." ;;
   esac
 
-  [[ ${HOME:-} == /* ]] || die 'HOME must be an absolute path.'
-  ((EUID != 0)) || die 'Run this setup as a regular user, not root.'
+  [[ ${HOME:-} == /* ]] || fail 'HOME must be absolute. Set HOME to your home directory and retry.'
+  ((EUID != 0)) || fail 'Run setup/homebrew.sh from your regular user account.'
 
-  if [[ -d /etc/homebrew-shared ]]; then
-    case "$platform" in
-      Darwin) managed_prefix=/opt/homebrew ;;
-      Linux) managed_prefix=/home/linuxbrew/.linuxbrew ;;
+  if [[ -e /etc/homebrew-shared || -L /etc/homebrew-shared ]]; then
+    managed_prefix=$standard_prefix
+    # shellcheck disable=SC2016 # Literal command in the diagnostic.
+    case ${HOMEBREW_SHARED_MODE:-} in
+      full | selected) fail 'Shared Homebrew is active. Run `homebrew-shared-path-remove` first.' ;;
     esac
   fi
 
-  script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
-  dotfiles_root="$(cd -- "$script_dir/.." && pwd -P)"
+  script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)" ||
+    fail 'Cannot locate setup/homebrew.sh. Run it from a readable dotfiles checkout.'
+  # shellcheck source=./homebrew-shared/paths.sh
+  source "$script_dir/homebrew-shared/paths.sh" ||
+    fail "Cannot load $script_dir/homebrew-shared/paths.sh. Restore the checkout and retry."
+  dotfiles_root=${script_dir%/*}
   xdg_config_home="$HOME/.config"
   brew_config="$xdg_config_home/homebrew"
   brew_source="$dotfiles_root/brew/.config/homebrew"
   brewfile="$brew_source/Brewfile"
 
   [[ -f "$brewfile" && -r "$brewfile" ]] ||
-    die "Brewfile is missing or unreadable: $brewfile"
+    fail "Cannot read $brewfile. Restore the repository Brewfile and retry."
 
   if [[ -d "$brew_config" && ! -L "$brew_config" &&
     "$brew_config/Brewfile" -ef "$brewfile" &&
@@ -177,31 +191,63 @@ main() {
     needs_stow=false
   fi
 
-  if brew_bin="$(find_brew "$platform" "$managed_prefix" || :)" && [[ -n "$brew_bin" ]]; then
-    log_info "Using Homebrew: $brew_bin"
-  elif [[ -n "$managed_prefix" ]]; then
-    die "$managed_prefix is managed by the administrator." \
-      'Set HOMEBREW_BREW_FILE or HOMEBREW_PREFIX for your personal Brew.'
-  elif [[ "$DRY_RUN" == "false" ]]; then
+  brew_bin=${HOMEBREW_BREW_FILE:-${HOMEBREW_PREFIX:+${HOMEBREW_PREFIX%/}/bin/brew}}
+  if [[ -z $brew_bin ]]; then
+    [[ -z $managed_prefix ]] ||
+      fail "$managed_prefix is reserved for shared Homebrew." \
+        'Set HOMEBREW_BREW_FILE or HOMEBREW_PREFIX to your personal installation and retry.'
+    brew_bin=$(find_brew "$platform" "$standard_prefix") || brew_bin=''
+  elif [[ -z $managed_prefix && -z ${HOMEBREW_BREW_FILE:-} &&
+    $brew_bin == "$standard_prefix/bin/brew" && ! -e $brew_bin && ! -L $brew_bin ]]; then
+    brew_bin=''
+  fi
+  if [[ -z $brew_bin ]]; then
+    validate_prefix_write_paths "$standard_prefix"
+    local parent=$standard_prefix
+    while [[ ! -e $parent ]]; do
+      parent=${parent%/*}
+      parent=${parent:-/}
+    done
+    if [[ ! -d $parent || ! -w $parent || ! -x $parent ]]; then
+      local preparation="Ask the administrator to make $standard_prefix writable by your account."
+      if [[ $DRY_RUN == true ]]; then
+        log_dry_run "$parent cannot be used for installation. $preparation"
+      else
+        fail "Cannot install at $standard_prefix with sudo disabled. $preparation"
+      fi
+    fi
+  fi
+  if [[ -z $brew_bin && $DRY_RUN == false ]]; then
     for command_name in curl mktemp rm; do
       require_command "$command_name"
     done
-    [[ -x /bin/bash ]] || die 'Required shell is not executable: /bin/bash'
+    [[ -x /bin/bash ]] || fail 'The installer requires /bin/bash. Install Bash there and retry.'
 
-    INSTALLER_FILE="$(mktemp "${TMPDIR:-/tmp}/homebrew-install.XXXXXX")"
+    INSTALLER_FILE="$(mktemp "${TMPDIR:-/tmp}/homebrew-install.XXXXXX")" ||
+      fail_with_status "$?" "Cannot stage the installer in ${TMPDIR:-/tmp}." \
+        'Set TMPDIR to a writable directory and retry.'
     log_info "Downloading the official Homebrew installer."
     curl --fail --silent --show-error --location \
-      --output "$INSTALLER_FILE" "$HOMEBREW_INSTALL_URL"
-    log_info 'Running the official Homebrew installer.'
-    /bin/bash "$INSTALLER_FILE"
-
-    brew_bin="$(find_brew "$platform" "$managed_prefix")" ||
-      die 'Homebrew installation completed, but brew could not be found.'
+      --output "$INSTALLER_FILE" "$HOMEBREW_INSTALL_URL" ||
+      fail_with_status "$?" "Download failed. Check access to $HOMEBREW_INSTALL_URL and retry."
+    log_info 'Running the official Homebrew installer with sudo disabled.'
+    HOMEBREW_NO_SUDO=1 HOMEBREW_PREFIX="$standard_prefix" /bin/bash "$INSTALLER_FILE" ||
+      fail_with_status "$?" "Installer failed at $standard_prefix with sudo disabled." \
+        'Resolve the installer error above and rerun setup/homebrew.sh.'
+    brew_bin="$standard_prefix/bin/brew"
+    [[ -f $brew_bin && -x $brew_bin ]] ||
+      fail "Installer finished but $brew_bin is missing." \
+        'Set HOMEBREW_BREW_FILE to the installed executable and retry.'
+  fi
+  if [[ -n $brew_bin ]]; then
+    [[ $brew_bin == /* ]] || brew_bin="$PWD/$brew_bin"
+    brew_prefix=$(personal_prefix "$brew_bin" "$managed_prefix") || exit "$?"
+    log_info "Using Homebrew: $brew_bin"
   fi
 
   if [[ "$DRY_RUN" == "true" ]]; then
     if [[ -z "$brew_bin" ]]; then
-      log_dry_run "Would download and run: $HOMEBREW_INSTALL_URL"
+      log_dry_run "Would download and run $HOMEBREW_INSTALL_URL with sudo disabled."
     fi
     if [[ "$needs_stow" == "true" ]]; then
       log_dry_run "Would ensure GNU Stow is installed with Homebrew."
@@ -212,20 +258,27 @@ main() {
   fi
 
   if [[ "$needs_stow" == "true" ]]; then
-    brew_prefix="$("$brew_bin" --prefix)"
     stow_bin="$brew_prefix/bin/stow"
     if [[ ! -x "$stow_bin" ]]; then
       log_info 'Installing GNU Stow.'
-      "$brew_bin" install stow
+      "$brew_bin" install stow ||
+        fail_with_status "$?" 'Stow installation failed. Resolve the Brew error above and retry.'
     fi
-    [[ -x "$stow_bin" ]] || die "Homebrew Stow executable not found: $stow_bin"
+    [[ -f $stow_bin && -x $stow_bin ]] ||
+      fail "No executable at $stow_bin. Run $(printf '%q' "$brew_bin") reinstall stow and retry."
 
     log_info "Restowing the Homebrew package into $HOME."
-    PATH="${stow_bin%/*}:$PATH" "$script_dir/stow.sh" restow --package brew
+    PATH="${stow_bin%/*}:$PATH" "$script_dir/stow.sh" restow --package brew || {
+      status=$?
+      log_info 'Resolve the Stow error above, then rerun setup/homebrew.sh.'
+      exit "$status"
+    }
   fi
 
   log_info 'Installing missing entries from the global Brewfile.'
-  XDG_CONFIG_HOME="$xdg_config_home" "$brew_bin" bundle --global --no-upgrade
+  XDG_CONFIG_HOME="$xdg_config_home" "$brew_bin" bundle --global --no-upgrade ||
+    fail_with_status "$?" 'Homebrew Bundle failed.' \
+      'Resolve the Brewfile error above and rerun setup/homebrew.sh.'
 
   log_info 'Homebrew setup complete.'
   if [[ "$needs_stow" == "true" ]]; then

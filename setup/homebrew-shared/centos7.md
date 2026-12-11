@@ -10,30 +10,38 @@ the same kernel and architecture as the shared host.
 ## Bootstrap
 
 1. Prepare trusted CentOS 7.9 package repositories and update the host's CA trust. Install the
-   system C and C++ compilers and headers, Git, curl, sudo, make, binutils, ACL tools, and standard
-   build utilities. Check the system toolchain even if you intend to use Brew's GCC for projects.
+   system C and C++ compilers and headers, Git, curl, Perl, sudo, make, binutils, ACL tools, and
+   standard build utilities. Check the system toolchain even if you intend to use Brew's GCC for
+   projects.
 2. Provide compatible Git and curl in `/opt/bootstrap/bin` when the stock versions fall below
    Homebrew's minimums. Use builds that run on glibc 2.17 and kernel 3.10, with their runtime
    dependencies, Git HTTPS helper, and a working trust store. Keep the bootstrap tree under
    administrator control and verify its packages against their published checksums. The provisioning
    preflight runs the compiler and tests curl/TLS and Git HTTPS in the Brew owner's effective
-   environment.
+   environment. Homebrew chooses the tools used by Bundle. If it reports that no compatible system
+   or brewed copy is available, provide compatible system packages from trusted repositories or an
+   existing brewed installation before retrying `apply`.
 3. Use `plan`, `apply`, and `check` from the [admin guide](README.md). Record the bootstrap tool
    versions and the package versions reported by the checks.
+4. After the first successful publication, move the bootstrap directory aside on the disposable
+   guest if you supplied one. Repeat `apply` and `check`. In an ordinary developer shell, source
+   `/etc/homebrew-shared/env.sh` and run `homebrew-shared-tool-path-prepend git curl`. Verify that
+   `command -v git curl` shows the published links. Record `git --version` and `curl --version` from
+   that shell.
 
 ## Build and debug a threaded program
 
 Copy [threads.c](tests/threads.c) to a developer-owned working directory. Run these commands from
-there as an ordinary user. Select the compiler major from `brew-tools list` and set `gcc_major` to
-that number.
+there as an ordinary user. Select the compiler major from `homebrew-shared-tool-list` and set
+`gcc_major` to that number.
 
 ```sh
 . /etc/homebrew-shared/env.sh
-brew-tools list
+homebrew-shared-tool-list
 gcc_major=16
 gcc_tool=gcc-$gcc_major
 cxx_tool=g++-$gcc_major
-brew-tools use "$gcc_tool" "$cxx_tool" gdb
+homebrew-shared-tool-path-prepend "$gcc_tool" "$cxx_tool" gdb
 command -v "$gcc_tool" "$cxx_tool" gdb
 
 /usr/bin/gcc -g -O0 -pthread threads.c -o thread-system

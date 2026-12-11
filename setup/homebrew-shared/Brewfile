@@ -1,6 +1,7 @@
+brew "hello"
+
+brew "curl"
 brew "gcc"
-brew "llvm"
-brew "cmake"
-brew "ninja"
+brew "gdb"
+brew "git"
 brew "stow"
-brew "gdb" if OS.linux?

@@ -62,19 +62,25 @@ source-first() {
 
 # Source readable *.zsh files from one or more directories in lexical order.
 source-conf-dirs() {
+  _source_conf_dirs '' "$@"
+}
+
+_source_conf_dirs() {
   emulate -L zsh
 
-  local dir file
+  local skip_file=$1 dir file
   local source_status=0
   local LC_ALL=C
   local -a files
+
+  shift
 
   for dir in "$@"; do
     [[ -d $dir ]] || continue
     files=("$dir"/*.zsh(N))
 
     for file in "${files[@]}"; do
-      [[ -f $file && -r $file ]] || continue
+      [[ $file != "$skip_file" && -f $file && -r $file ]] || continue
       source "$file" || {
         source_status=1
         print -u2 -- "WARNING, ${${(%):-%x}:t}: ${file:t} source failed"

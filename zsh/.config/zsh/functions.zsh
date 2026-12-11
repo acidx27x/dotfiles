@@ -57,9 +57,14 @@ functions-help() {
     fman 'Find and open a man page with fzf.' \
     frg 'Search file contents with ripgrep, then choose an action.' \
     functions-help 'List available user-facing Zsh functions.' \
-    homebrew-path-prepend 'Prepend Homebrew bin directories to PATH.' \
-    homebrew-path-remove 'Remove Homebrew directories from PATH.' \
-    homebrew-tool-path-prepend 'Prepend Homebrew formula bin directories to PATH.' \
+    homebrew-path-prepend 'Activate personal Homebrew.' \
+    homebrew-path-remove 'Remove personal Homebrew from PATH.' \
+    homebrew-shared-path-prepend 'Activate full shared Homebrew.' \
+    homebrew-shared-path-remove 'Clear shared Homebrew and its selected tools.' \
+    homebrew-shared-tool-list 'List shared commands and show their activation state.' \
+    homebrew-shared-tool-path-prepend 'Select individual shared commands.' \
+    homebrew-shared-tool-path-remove 'Remove one shared command selection.' \
+    homebrew-tool-path-prepend 'Prepend personal Homebrew formula bin directories to PATH.' \
     karing-proxy-enable 'Enable the native Karing HTTP, HTTPS, and SOCKS proxy.' \
     l 'List entries with eza in long form.' \
     ldr 'List directories with eza in long form.' \
@@ -299,7 +304,6 @@ to-us-ascii() {
     else
       for brew_candidate in \
         /opt/homebrew/bin/brew \
-        /usr/local/bin/brew \
         /home/linuxbrew/.linuxbrew/bin/brew \
         "$HOME/.linuxbrew/bin/brew"; do
         if [[ -x $brew_candidate ]]; then

@@ -184,9 +184,8 @@ PS1='${debian_chroot:+($debian_chroot)}\[\e[1;32m\]\u@\h\[\e[0m\]:\[\e[1;34m\]\w
 # Tool auto setup
 # ---------------------------------------------------------------------------
 
-# Shared, tracked configuration.
-source-conf-dirs "$_bash_config_dir/conf.d" || true
-_homebrew_shared_startup
+# The path module loads local_paths.bash before the numbered tool modules.
+_source_conf_dirs "$_bash_config_dir/conf.d/local_paths.bash" "$_bash_config_dir/conf.d" || true
 
 # Machine-specific configuration, loaded afterward so it can override
 # settings from conf.d.

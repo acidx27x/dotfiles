@@ -8,43 +8,75 @@ platform_init() {
   owner_home=/home/linuxbrew
   prefix=/home/linuxbrew/.linuxbrew
   system_etc=/etc
-  owner_path=/opt/bootstrap/bin:/usr/bin:/bin:/usr/sbin:/sbin
-  owner_git="$(PATH="$owner_path" type -P git)" || owner_git=''
-  owner_curl="$(PATH="$owner_path" type -P curl)" || owner_curl=''
+  bootstrap_bin=/opt/bootstrap/bin
+  require_command getfacl
 }
 
 platform_prerequisites() {
   case "$architecture" in
     x86_64 | aarch64) ;;
-    *) fail "Homebrew requires x86_64 or aarch64 on Linux." ;;
+    *) fail "Linux architecture $architecture is unsupported. Run on x86_64 or aarch64." ;;
   esac
 
   local tool
-  for tool in getent getfacl sudo flock; do
+  for tool in getent sudo flock /usr/bin/perl; do
     require_command "$tool"
   done
   [[ -x /usr/bin/gcc && -x /usr/bin/g++ ]] ||
-    fail 'Install the system GCC and G++ development tools.'
-  for tool in git curl; do
-    PATH="$owner_path" command -v "$tool" ||
-      fail "Install $tool or provide it in /opt/bootstrap/bin."
-  done
-  printf '%s\n' 'Apply will test the system compilers, Git over HTTPS, and curl TLS as linuxbrew.'
+    fail 'System GCC or G++ is missing. Install both compilers through the system package manager.'
+}
+
+platform_owner_tools() {
+  local requirement="$1" entry brewed_git="$prefix/opt/git/bin/git"
+  local brewed_curl="$prefix/opt/curl/bin/curl"
+  owner_path=/usr/bin:/bin:/usr/sbin:/sbin
+  if [[ "$requirement" == brewed || -f "$admin_dir/.bootstrap-tools-ready" ]]; then
+    for entry in "$brewed_git" "$brewed_curl"; do
+      [[ -f "$entry" && -x "$entry" ]] ||
+        fail "Brewed executable $entry is missing. Restore the formula in $prefix and rerun apply."
+      validate_executable "$entry"
+    done
+    owner_git="$brewed_git"
+    owner_curl="$brewed_curl"
+    return
+  fi
+
+  if exists "${bootstrap_bin%/*}"; then
+    check_directory "${bootstrap_bin%/*}" 0
+    if exists "$bootstrap_bin"; then
+      check_directory "$bootstrap_bin" 0
+      check_tree "${bootstrap_bin%/*}" 0
+      for entry in "$bootstrap_bin"/*; do
+        if [[ -L "$entry" && -x "$entry" && ! -d "$entry" ]]; then
+          validate_executable "$entry" "${bootstrap_bin%/*}"
+        fi
+      done
+      owner_path="$bootstrap_bin:$owner_path"
+    fi
+  fi
+  owner_git="$(PATH="$owner_path" type -P git)" ||
+    fail "Bootstrap Git is missing. Install compatible Git or provide it in $bootstrap_bin."
+  owner_curl="$(PATH="$owner_path" type -P curl)" ||
+    fail "Bootstrap curl is missing. Install compatible curl or provide it in $bootstrap_bin."
 }
 
 platform_account() {
   local account_record group_record
-  account_record="$(getent passwd "$owner")" || fail "Cannot inspect account $owner."
+  account_record="$(getent passwd "$owner")" ||
+    fail "Cannot inspect account $owner. Restore its system account record and retry."
   [[ "$(cut -d : -f 6 <<<"$account_record")" == "$owner_home" ]] ||
-    fail "Account $owner must use $owner_home as its home."
+    fail "Account $owner has the wrong home. Set its home to $owner_home and retry."
 
-  group_record="$(getent group "$owner_gid")" || fail "Cannot inspect primary GID $owner_gid."
+  group_record="$(getent group "$owner_gid")" ||
+    fail "Cannot inspect primary GID $owner_gid. Restore the dedicated group for $owner and retry."
   [[ "${group_record##*:}" == "" || "${group_record##*:}" == "$owner" ]] ||
-    fail "The primary group of $owner has other members."
-  getent passwd | awk -F : -v owner="$owner" -v gid="$owner_gid" '
-    $4 == gid && $1 != owner { print "Conflicting primary group member: " $1; conflict = 1 }
-    END { exit conflict }
-  ' || fail "The primary group of $owner has other members."
+    fail "The primary group of $owner has other members. Remove them from the group and retry."
+  local conflicting_users
+  conflicting_users="$(getent passwd | awk -F : -v owner="$owner" -v gid="$owner_gid" '
+    $4 == gid && $1 != owner { print $1 }
+  ')" || fail "Cannot inspect group members for $owner. Restore the system account database."
+  [[ -z "$conflicting_users" ]] ||
+    fail "Accounts $conflicting_users share the primary GID of $owner. Assign them a different GID."
 }
 
 platform_create_account() {
@@ -57,32 +89,40 @@ platform_prepare_home() {
 }
 
 platform_preflight() {
-  local git_version curl_version
-
   printf 'int main(void) { return 0; }\n' | as_owner /usr/bin/gcc -x c - -o /dev/null ||
-    fail "The system C compiler cannot build and link a program as $owner."
+    fail "System GCC cannot link as $owner. Repair the system C development tools and retry apply."
   printf 'int main() { return 0; }\n' | as_owner /usr/bin/g++ -x c++ - -o /dev/null ||
-    fail "The system C++ compiler cannot build and link a program as $owner."
+    fail "System G++ cannot link as $owner. Repair the system C++ development tools and retry apply."
   as_owner /usr/bin/gcc --version | sed -n '1p'
   as_owner /usr/bin/g++ --version | sed -n '1p'
 
-  git_version="$(as_owner git --version)" || fail "Git cannot run as $owner."
-  curl_version="$(as_owner curl --version)" || fail "curl cannot run as $owner."
+  platform_verify_owner_tools
+  platform_verify_owner_https
+}
+
+platform_verify_owner_https() {
+  as_owner /usr/bin/env GIT_TERMINAL_PROMPT=0 "$owner_git" ls-remote \
+    https://github.com/Homebrew/brew.git HEAD >/dev/null ||
+    fail "Git at $owner_git failed to reach github.com over HTTPS as $owner. Fix HTTPS access and retry apply."
+  as_owner "$owner_curl" -q -fsSL --proto '=https' --proto-redir '=https' \
+    --connect-timeout 15 --max-time 60 --output /dev/null "$installer_url" ||
+    fail "curl at $owner_curl failed to reach the installer over HTTPS as $owner. Fix HTTPS access and retry apply."
+}
+
+platform_verify_owner_tools() {
+  local git_version curl_version
+  git_version="$(as_owner "$owner_git" --version)" ||
+    fail "Git at $owner_git cannot run as $owner. Repair that executable and retry apply."
+  curl_version="$(as_owner "$owner_curl" --version)" ||
+    fail "curl at $owner_curl cannot run as $owner. Repair that executable and retry apply."
   printf '%s\n' "$git_version"
   printf '%s\n' "$curl_version" | sed -n '1p'
   [[ "$(printf '%s\n' 2.30.0 "${git_version#git version }" | sort -V | head -n 1)" == 2.30.0 ]] ||
-    fail 'Git 2.30.0 or newer is required. Check /opt/bootstrap/bin.'
+    fail "Git at $owner_git reports $git_version. Install Git 2.30.0 or newer and retry apply."
   curl_version="${curl_version%%$'\n'*}"
   curl_version="${curl_version#curl }"
   [[ "$(printf '%s\n' 7.41.0 "${curl_version%% *}" | sort -V | head -n 1)" == 7.41.0 ]] ||
-    fail 'curl 7.41.0 or newer is required. Check /opt/bootstrap/bin.'
-
-  as_owner /usr/bin/env GIT_TERMINAL_PROMPT=0 git ls-remote \
-    https://github.com/Homebrew/brew.git HEAD >/dev/null ||
-    fail "Git cannot reach github.com over HTTPS as $owner."
-  as_owner curl -q -fsSL --proto '=https' --proto-redir '=https' \
-    --connect-timeout 15 --max-time 60 --output /dev/null "$installer_url" ||
-    fail "curl cannot reach the Homebrew installer over HTTPS as $owner."
+    fail "curl at $owner_curl reports $curl_version. Install curl 7.41.0 or newer and retry apply."
 }
 
 platform_stat() {
@@ -113,8 +153,8 @@ platform_acl() {
           print path ": " $0
         }
       }
-    ')" || fail "Cannot check ACLs under $path."
-  [[ -z "$grants" ]] || fail "Conflicting ACL entries: $grants"
+    ')" || fail "Cannot check ACLs under $path. Repair access to that path and retry."
+  [[ -z "$grants" ]] || fail "Conflicting ACL entries at $grants. Correct those entries and retry."
 }
 
 platform_lock() {

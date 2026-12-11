@@ -21,9 +21,7 @@ _zsh_config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/zsh"
 source "$_zsh_config_dir/utils.zsh"
 source "$_zsh_config_dir/functions.zsh"
 
-source "$_zsh_config_dir/homebrew.zsh" || {
-  print -u2 -- "WARNING, ${${(%):-%x}:t}: Homebrew initialization failed."
-}
+source "$_zsh_config_dir/homebrew.zsh"
 
 # ---------------------------------------------------------------------------
 # History
@@ -192,9 +190,8 @@ fi
 # use promt subst anyway, but blocked by emulate -L zsh inside function
 setopt PROMPT_SUBST
 
-# Shared, tracked configuration.
-source-conf-dirs "$_zsh_config_dir/conf.d" || true
-_homebrew_shared_startup
+# The path module loads local_paths.zsh before the numbered tool modules.
+_source_conf_dirs "$_zsh_config_dir/conf.d/local_paths.zsh" "$_zsh_config_dir/conf.d" || true
 
 # Machine-specific configuration, loaded afterward so it can override
 # settings from conf.d.

@@ -159,6 +159,9 @@ rerun with `--dry-run`, and then apply it.
 
 ## Set Up Homebrew
 
+Homebrew setup supports Linux and Apple Silicon macOS. On a Mac, run it from a native arm64 shell.
+Intel Homebrew installations under `/usr/local` are outside the supported configuration.
+
 Run the Homebrew setup to install missing entries from the global Brewfile. It uses the official
 installer to set up Homebrew and Stow's `--no-folding` option to link the `brew` package as needed.
 
@@ -175,10 +178,26 @@ to skip its upgrade pass by default. Use `brew bundle -g` to install missing ent
 `Brewfile` and `brew bundle upgrade -g` when you want to upgrade installed entries. Homebrew can
 still upgrade a dependency if a new installation requires it.
 
-The apply step may ask for `sudo` while the official Homebrew installer creates its platform-default
-prefix.
+The installer runs with sudo disabled. If the standard prefix needs preparation, ask the
+administrator to make the personal installation directory writable by your account. Use a dedicated
+personal prefix. Setup rejects prefixes that put its writes in system command directories.
 
-For an administrator-managed toolchain on a multi-user host, see the
+On Linux, `/home/linuxbrew/.linuxbrew` can hold a personal installation. The presence of
+`/etc/homebrew-shared` reserves that prefix for shared use. On a managed Apple Silicon Mac, the
+reserved prefix is `/opt/homebrew`. To run personal setup on either host, leave shared mode with
+`homebrew-shared-path-remove` if active, then point setup at a separate, existing installation.
+Adjust the path to your own executable.
+
+```sh
+export HOMEBREW_BREW_FILE="$HOME/.linuxbrew/bin/brew"
+./setup/homebrew.sh --dry-run
+./setup/homebrew.sh
+```
+
+You can also configure `HOMEBREW_PREFIX` to point to the personal prefix. A link or wrapper that
+leads back to the shared installation is rejected. On a managed host, use
+`homebrew-tool-path-prepend llvm` to add just the personal LLVM tools. Child Bash and Zsh shells
+inherit that selection. Use `homebrew-path-remove` to clear it. For shared tools, see the
 [shared Homebrew guide](setup/homebrew-shared/README.md).
 
 ## Set Up Rust

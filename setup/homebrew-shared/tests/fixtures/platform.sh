@@ -5,14 +5,52 @@ platform_init() {
   owner_home="$FIXTURE/owner"
   prefix="$FIXTURE/prefix"
   system_etc="$FIXTURE/etc"
-  owner_path="$FIXTURE/bootstrap:/usr/bin:/bin:/usr/sbin:/sbin"
+  bootstrap_bin="$FIXTURE/opt/bootstrap/bin"
+  owner_path=/usr/bin:/bin:/usr/sbin:/sbin
+  owner_curl="$bootstrap_bin/curl"
 }
 
 platform_prerequisites() { :; }
 platform_account() { :; }
 platform_create_account() { touch "$FIXTURE/account"; }
-platform_preflight() { :; }
+if [[ $platform == Darwin ]]; then
+  platform_preflight() { :; }
+fi
 validate_admin_parent() { check_directory "$system_etc" 0; }
+
+getfacl() { "$FIXTURE_GETFACL" "$@"; }
+
+mktemp() {
+  if [[ ${2:-} == "$admin_dir/.apply."* && -e $FIXTURE/interrupt-stage ]]; then
+    kill -TERM "$$"
+    return 1
+  fi
+  command mktemp "$@"
+}
+
+mv() {
+  local attempt
+  if [[ ${3:-} == "$admin_dir/env.sh" && -e $FIXTURE/pause-publish &&
+    ! -e $FIXTURE/publish-ready ]]; then
+    touch "$FIXTURE/publish-ready"
+    for ((attempt = 0; attempt < 100; attempt++)); do
+      sleep 0.1
+    done
+    return 1
+  fi
+  command mv "$@"
+}
+
+# Enforce the older macOS file-and-command contract when exercising it on Linux.
+if [[ $platform == Linux && ${FIXTURE_MACOS_LOCK:-} == 1 ]]; then
+  lockf() {
+    [[ $# -eq 4 && $1 == -s && $2 == -t && $3 == 0 && $4 == 9 ]] || return 2
+    [[ ! -e $FIXTURE/lock-tool-error ]] || return 73
+    [[ ! -e $FIXTURE/no-lockf ]] || return 127
+    printf 'usage: lockf [-kns] [-t seconds] file command [arguments]\n' >&2
+    return 64
+  }
+fi
 
 # Model the two identities while using real stat modes, directories, symlinks, locks and ACLs.
 id() {
@@ -78,5 +116,9 @@ sudo() {
   [[ $1 != -n || $2 != -l ]] || return 1
   [[ $1 == -n && $2 == -u && $3 == testbrew && $4 == -- ]] || return 2
   shift 4
+  # The fixture account has no effective write permission when the owner bit is clear.
+  if [[ ${!#} == "$prefix" && $(find "$prefix" -perm -0200 -print -quit) != "$prefix" ]]; then
+    return 1
+  fi
   "$@"
 }
