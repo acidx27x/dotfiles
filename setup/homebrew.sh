@@ -78,6 +78,20 @@ parse_args() {
 find_brew() {
   local candidate
   local platform="$1"
+  local managed_prefix="$2"
+
+  if [[ -n "$managed_prefix" ]]; then
+    for candidate in "${HOMEBREW_BREW_FILE:-}" \
+      "${HOMEBREW_PREFIX:+${HOMEBREW_PREFIX%/}/bin/brew}"; do
+      if [[ -f "$candidate" && -x "$candidate" && "$candidate" != "$managed_prefix/"* &&
+        ! "$candidate" -ef "$managed_prefix/bin/brew" &&
+        ! "$candidate" -ef "$managed_prefix/Homebrew/bin/brew" ]]; then
+        printf '%s\n' "$candidate"
+        return
+      fi
+    done
+    return 1
+  fi
 
   if [[ -n ${HOMEBREW_BREW_FILE:-} && -x "$HOMEBREW_BREW_FILE" ]]; then
     printf '%s\n' "$HOMEBREW_BREW_FILE"
@@ -119,6 +133,7 @@ main() {
   local brewfile
   local command_name
   local dotfiles_root
+  local managed_prefix=""
   local needs_stow=true
   local platform
   local script_dir
@@ -139,6 +154,13 @@ main() {
   [[ ${HOME:-} == /* ]] || die 'HOME must be an absolute path.'
   ((EUID != 0)) || die 'Run this setup as a regular user, not root.'
 
+  if [[ -d /etc/homebrew-shared ]]; then
+    case "$platform" in
+      Darwin) managed_prefix=/opt/homebrew ;;
+      Linux) managed_prefix=/home/linuxbrew/.linuxbrew ;;
+    esac
+  fi
+
   script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
   dotfiles_root="$(cd -- "$script_dir/.." && pwd -P)"
   xdg_config_home="$HOME/.config"
@@ -155,8 +177,11 @@ main() {
     needs_stow=false
   fi
 
-  if brew_bin="$(find_brew "$platform")"; then
+  if brew_bin="$(find_brew "$platform" "$managed_prefix" || :)" && [[ -n "$brew_bin" ]]; then
     log_info "Using Homebrew: $brew_bin"
+  elif [[ -n "$managed_prefix" ]]; then
+    die "$managed_prefix is managed by the administrator." \
+      'Set HOMEBREW_BREW_FILE or HOMEBREW_PREFIX for your personal Brew.'
   elif [[ "$DRY_RUN" == "false" ]]; then
     for command_name in curl mktemp rm; do
       require_command "$command_name"
@@ -170,7 +195,7 @@ main() {
     log_info 'Running the official Homebrew installer.'
     /bin/bash "$INSTALLER_FILE"
 
-    brew_bin="$(find_brew "$platform")" ||
+    brew_bin="$(find_brew "$platform" "$managed_prefix")" ||
       die 'Homebrew installation completed, but brew could not be found.'
   fi
 

@@ -107,6 +107,72 @@ homebrew-tool-path-prepend() {
   rehash
 }
 
+# Keep the managed prefix opt-in, including during an incomplete first install.
+_homebrew_shared_startup() {
+  emulate -L zsh
+
+  local prefix personal_brew entry init ready=false init_status=0
+  local -a kept_path selected_path
+
+  [[ -d "/etc/homebrew-shared" ]] || return 0
+  case ${OSTYPE:-} in
+    darwin*) prefix="/opt/homebrew" ;;
+    linux*) prefix="/home/linuxbrew/.linuxbrew" ;;
+    *) return 0 ;;
+  esac
+
+  [[ ! -r "/etc/homebrew-shared/env.sh" ]] || ready=true
+  if [[ $ready == true && ${HOMEBREW_SHARED_MODE:-} == full &&
+    ${HOMEBREW_PREFIX:-} == "$prefix" ]]; then
+    path-prepend "$prefix/bin" "$prefix/sbin"
+    rehash
+    return 0
+  fi
+
+  if [[ ${HOMEBREW_PREFIX:-} == "$prefix" || ${HOMEBREW_PREFIX:-} -ef $prefix ]]; then
+    unset HOMEBREW_PREFIX HOMEBREW_CELLAR HOMEBREW_REPOSITORY
+  fi
+  if [[ ${HOMEBREW_BREW_FILE:-} == "$prefix/"* ||
+    ${HOMEBREW_BREW_FILE:-} -ef $prefix/bin/brew ]]; then
+    unset HOMEBREW_BREW_FILE
+  fi
+  if [[ $ready == false || ${HOMEBREW_SHARED_MODE:-} == full ]]; then
+    unset HOMEBREW_SHARED_MODE
+  fi
+
+  for entry in "${path[@]}"; do
+    case $entry in
+      "$prefix" | "$prefix/"*) continue ;;
+      "/etc/homebrew-shared/tools/"*)
+        if [[ $ready == true ]]; then
+          selected_path+=("$entry")
+        fi
+        continue
+        ;;
+    esac
+    kept_path+=("$entry")
+  done
+  path=("${kept_path[@]}")
+  rehash
+
+  if [[ ${1:-} == initialize ]]; then
+    personal_brew=${HOMEBREW_BREW_FILE:-${HOMEBREW_PREFIX:+$HOMEBREW_PREFIX/bin/brew}}
+    if [[ -x $personal_brew ]]; then
+      { init=$("$personal_brew" shellenv) && eval "$init"; } || init_status=$?
+    fi
+  fi
+  path=("${selected_path[@]}" "${path[@]}")
+  rehash
+  return $init_status
+}
+
+if [[ -d "/etc/homebrew-shared" ]]; then
+  _homebrew_shared_startup initialize || {
+    print -u2 -- "WARNING, ${${(%):-%x}:t}: brew init failed."
+  }
+  return 0
+fi
+
 # A non-login interactive shell normally inherits Homebrew's environment.
 [[ -n ${HOMEBREW_PREFIX:-} ]] && return 0
 

@@ -14,4 +14,8 @@ else
   esac
   [[ $_mise_shims_dir == /* ]] && path-prepend "$_mise_shims_dir"
   unset _mise_shims_dir
+  # Keep inherited shared selections ahead of the default login paths.
+  if ((${+functions[_homebrew_shared_startup]})); then
+    _homebrew_shared_startup
+  fi
 fi

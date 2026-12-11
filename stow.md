@@ -178,6 +178,9 @@ still upgrade a dependency if a new installation requires it.
 The apply step may ask for `sudo` while the official Homebrew installer creates its platform-default
 prefix.
 
+For an administrator-managed toolchain on a multi-user host, see the
+[shared Homebrew guide](setup/homebrew-shared/README.md).
+
 ## Set Up Rust
 
 The Rust setup follows the paths exported by the Bash and Zsh configurations:

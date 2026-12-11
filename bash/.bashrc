@@ -186,6 +186,7 @@ PS1='${debian_chroot:+($debian_chroot)}\[\e[1;32m\]\u@\h\[\e[0m\]:\[\e[1;34m\]\w
 
 # Shared, tracked configuration.
 source-conf-dirs "$_bash_config_dir/conf.d" || true
+_homebrew_shared_startup
 
 # Machine-specific configuration, loaded afterward so it can override
 # settings from conf.d.

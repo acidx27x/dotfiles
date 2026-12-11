@@ -105,5 +105,9 @@ source-if-exists "$(current-file-dir)/local_env.zsh" || true
 
 # Login and interactive startup load this after Homebrew.
 if [[ ! -o interactive && ! -o login ]]; then
+  # Apply the managed-prefix guard even in noninteractive child shells.
+  if [[ -d "/etc/homebrew-shared" ]]; then
+    source-if-exists "${${(%):-%x}:h}/homebrew.zsh" || true
+  fi
   source-if-exists "${${(%):-%x}:h}/conf.d/00-paths.zsh" || true
 fi

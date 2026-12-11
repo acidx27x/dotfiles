@@ -194,6 +194,7 @@ setopt PROMPT_SUBST
 
 # Shared, tracked configuration.
 source-conf-dirs "$_zsh_config_dir/conf.d" || true
+_homebrew_shared_startup
 
 # Machine-specific configuration, loaded afterward so it can override
 # settings from conf.d.

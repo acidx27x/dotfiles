@@ -1,0 +1,6 @@
+brew "gcc"
+brew "llvm"
+brew "cmake"
+brew "ninja"
+brew "stow"
+brew "gdb" if OS.linux?

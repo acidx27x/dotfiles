@@ -108,8 +108,74 @@ homebrew-tool-path-prepend() {
   hash -r
 }
 
-# HOMEBREW_BREW_FILE may be set in env.bash or .env.bash for a
-# custom Homebrew installation.
+# Keep the managed prefix opt-in, including during an incomplete first install.
+_homebrew_shared_startup() {
+  local prefix personal_brew entry kept='' selected='' separator=''
+  local remaining=${PATH-}: ready=false
+
+  [[ -d "/etc/homebrew-shared" ]] || return 0
+  case ${OSTYPE:-} in
+    darwin*) prefix="/opt/homebrew" ;;
+    linux*) prefix="/home/linuxbrew/.linuxbrew" ;;
+    *) return 0 ;;
+  esac
+
+  [[ ! -r "/etc/homebrew-shared/env.sh" ]] || ready=true
+  if [[ $ready == true && ${HOMEBREW_SHARED_MODE:-} == full &&
+    ${HOMEBREW_PREFIX:-} == "$prefix" ]]; then
+    path-prepend "$prefix/bin" "$prefix/sbin"
+    hash -r
+    return 0
+  fi
+
+  if [[ ${HOMEBREW_PREFIX:-} == "$prefix" || ${HOMEBREW_PREFIX:-} -ef $prefix ]]; then
+    unset HOMEBREW_PREFIX HOMEBREW_CELLAR HOMEBREW_REPOSITORY
+  fi
+  if [[ ${HOMEBREW_BREW_FILE:-} == "$prefix/"* ||
+    ${HOMEBREW_BREW_FILE:-} -ef $prefix/bin/brew ]]; then
+    unset HOMEBREW_BREW_FILE
+  fi
+  if [[ $ready == false || ${HOMEBREW_SHARED_MODE:-} == full ]]; then
+    unset HOMEBREW_SHARED_MODE
+  fi
+
+  while [[ -n $remaining ]]; do
+    entry=${remaining%%:*}
+    remaining=${remaining#*:}
+    case $entry in
+      "$prefix" | "$prefix/"*) continue ;;
+      "/etc/homebrew-shared/tools/"*)
+        if [[ $ready == true ]]; then
+          selected="${selected:+$selected:}$entry"
+        fi
+        continue
+        ;;
+    esac
+    kept+="$separator$entry"
+    separator=:
+  done
+  export PATH="$kept"
+  hash -r
+
+  if [[ ${1:-} == initialize ]]; then
+    personal_brew=${HOMEBREW_BREW_FILE:-${HOMEBREW_PREFIX:+$HOMEBREW_PREFIX/bin/brew}}
+    if [[ -x $personal_brew ]]; then
+      shell-init "$personal_brew" shellenv ||
+        printf 'WARNING, %s: brew init failed\n' "${BASH_SOURCE[0]##*/}" >&2
+    fi
+  fi
+  if [[ -n $selected ]]; then
+    export PATH="$selected${PATH:+:$PATH}"
+    hash -r
+  fi
+}
+
+if [[ -d "/etc/homebrew-shared" ]]; then
+  _homebrew_shared_startup initialize
+  return 0
+fi
+
+# Configure HOMEBREW_BREW_FILE in local_env.bash for a custom installation.
 _brew_bin="${HOMEBREW_BREW_FILE:-}"
 
 # Use Homebrew already available through PATH.
