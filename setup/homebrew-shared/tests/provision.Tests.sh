@@ -168,6 +168,17 @@ reject apply "$FIXTURE/prefix/bin points outside $FIXTURE/prefix to $FIXTURE/glo
 [[ $(readlink "$FIXTURE/prefix/bin") == "$FIXTURE/global/bin" && ! -e $published ]]
 [[ $("$FIXTURE/global/bin/neighbor") == neighbor && ! -e $FIXTURE/global/bin/brew ]]
 rm "$FIXTURE/prefix/bin"
+FIXTURE_SUDO_LISTING='Matching Defaults entries for testbrew on buildhost:
+    env_reset
+
+User testbrew may run the following commands on buildhost:
+    (root) /usr/bin/id' reject apply 'testbrew has sudo privileges'
+FIXTURE_SUDO_STATUS=1 FIXTURE_SUDO_LISTING='sudo: unable to initialize policy plugin' \
+  reject apply 'Cannot verify sudo privileges for testbrew' 'unable to initialize policy plugin'
+FIXTURE_SUDO_LISTING='' reject apply 'Cannot verify sudo privileges for testbrew'
+FIXTURE_SUDO_LISTING='User another-user is not allowed to run sudo on buildhost.' \
+  reject apply 'Cannot verify sudo privileges for testbrew'
+[[ ! -e $published ]]
 if [[ $backend == linux ]]; then
   touch "$FIXTURE/old-git"
   reject apply "Git at $bootstrap/git reports git version 1.8.3." \
@@ -214,7 +225,7 @@ if [[ $backend == linux ]]; then
   [[ -f $published/.bootstrap-tools-ready && ! -e ${bootstrap%/*} ]]
   touch "$FIXTURE/owner/fail-brewed-git-https" "$FIXTURE/owner/fail-brewed-curl-https"
 fi
-run check
+FIXTURE_SUDO_STATUS=1 run check
 if [[ $backend == linux ]]; then
   rm "$FIXTURE/owner/fail-brewed-git-https" "$FIXTURE/owner/fail-brewed-curl-https"
 fi

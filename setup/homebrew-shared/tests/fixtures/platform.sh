@@ -113,7 +113,11 @@ install() {
 }
 
 sudo() {
-  [[ $1 != -n || $2 != -l ]] || return 1
+  if [[ $1 == -n && $2 == -l ]]; then
+    [[ $# == 4 && $3 == -U && $4 == testbrew ]] || return 2
+    printf '%s\n' "${FIXTURE_SUDO_LISTING-User testbrew is not allowed to run sudo on buildhost.}"
+    return "${FIXTURE_SUDO_STATUS:-0}"
+  fi
   [[ $1 == -n && $2 == -u && $3 == testbrew && $4 == -- ]] || return 2
   shift 4
   # The fixture account has no effective write permission when the owner bit is clear.

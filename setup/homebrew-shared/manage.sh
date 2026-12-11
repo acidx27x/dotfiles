@@ -109,6 +109,23 @@ validate_admin_parent() {
   check_directory "$system_etc" 0
 }
 
+check_owner_sudo() {
+  local listing status=0
+  local denial="^User $owner is not allowed to run sudo on [^[:space:]]+[.]$"
+  listing="$(sudo -n -l -U "$owner" 2>&1)" || status=$?
+  # Some sudo versions return success when the listing contains only a denial.
+  if ((status == 0 || status == 1)) && [[ "$listing" =~ $denial ]]; then
+    return 0
+  fi
+  if ((status == 0)) &&
+    [[ $'\n'$listing == *$'\n'"User $owner may run the following commands on "* ]]; then
+    fail "$owner has sudo privileges. Revoke those privileges and retry."
+  fi
+  [[ -z "$listing" ]] || printf '%s\n' "$listing" >&2
+  fail "Cannot verify sudo privileges for $owner (exit $status)." \
+    "Inspect 'sudo -l -U $owner' and retry."
+}
+
 validate_state() {
   local entry groups child
   owner_uid=''
@@ -125,9 +142,8 @@ validate_state() {
         ;;
     esac
     platform_account
-    if [[ "${action:-}" != plan ]] && ((EUID == 0)) &&
-      sudo -n -l -U "$owner" >/dev/null 2>&1; then
-      fail "$owner has sudo privileges. Revoke those privileges and retry."
+    if [[ "${action:-}" != plan ]] && ((EUID == 0)); then
+      check_owner_sudo
     fi
     [[ "$platform" != Linux ]] || trusted_gid="$owner_gid"
   fi
