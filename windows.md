@@ -93,6 +93,30 @@ git diff --no-index .\windows\scoop\Scoopfile.jsonc $generated
 The generated export contains installed versions and update metadata. Treat it as a snapshot for
 review, not as a direct replacement for the versionless tracked list.
 
+### 7-Zip
+
+After package import and module setup succeed, `setup\scoop.ps1` imports
+`apps\7zip\current\install-context.reg` from the Scoop user root. This registers 7-Zip's native
+Explorer menu and drag-and-drop handlers for the current user. Each run enables the cascading
+7-Zip submenu and its icons. If registration fails, setup stops before replacing the existing
+Nilesoft menu.
+
+### Nilesoft Shell
+
+Setup deploys [shell.nss](windows/nilesoft-shell/shell.nss) to
+`apps\nilesoft-shell\current\shell.nss` under the Scoop user root. It expands `{{SCOOP}}` in the
+terminal paths and writes in place to preserve Scoop's hard link. The first overwrite saves the
+previous file as `persist\nilesoft-shell\shell.nss.bak`.
+
+The Terminal submenu keeps Command Prompt and Windows PowerShell. It adds PowerShell 7, WezTerm,
+Windows Terminal, Windows Terminal Preview and Git Bash when their Scoop executables exist. The
+packaged Windows Terminal remains a fallback. Hold Shift when choosing a launcher to run it as
+administrator. Skip the optional Scoop context menu registry imports for these launchers.
+
+Rerunning setup overwrites local edits. To keep changes, edit the repository file and rerun
+`setup\scoop.ps1`. Dotter leaves this file alone.
+[Ctrl+right-click the desktop](https://www.nilesoft.org/docs/get-started) to reload the menu.
+
 ## Deploy Dotfiles
 
 [Dotter](https://github.com/SuperCuber/dotter) provides the Windows equivalent of this repository's

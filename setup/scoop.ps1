@@ -277,6 +277,15 @@ function Main {
 
   Show-ScoopPaths -Paths $paths
   Write-Info "Scoopfile:   $scoopfile ($(@($manifest.apps).Count) apps)"
+  $sevenZipContext = $null
+  if ($manifest.apps.Name -contains '7zip') {
+    $sevenZipContext = Join-Path $paths.User 'apps\7zip\current\install-context.reg'
+    Write-Info "7-Zip context menu registry import (current user): $sevenZipContext"
+  }
+  if ($manifest.apps.Name -contains 'nilesoft-shell') {
+    $shellTarget = Join-Path $paths.User 'apps\nilesoft-shell\current\shell.nss'
+    Write-Info "Nilesoft Shell settings: $shellTarget"
+  }
 
   if (-not $PSCmdlet.ShouldProcess('Scoop and declared packages', 'Bootstrap Windows tools')) {
     return
@@ -355,6 +364,27 @@ Import-Module PSScriptAnalyzer -MinimumVersion $minimumVersion -ErrorAction Stop
     }
     if ($importError) {
       throw $importError
+    }
+
+    if ($sevenZipContext) {
+      reg.exe import $sevenZipContext
+      if ($LASTEXITCODE -ne 0) {
+        throw "7-Zip context menu registration failed with exit code $LASTEXITCODE."
+      }
+    }
+
+    if ($manifest.apps.Name -contains 'nilesoft-shell') {
+      $shellSource = Join-Path $dotfilesRoot 'windows\nilesoft-shell\shell.nss'
+      $scoopRoot = $paths.User.TrimEnd('\').Replace('\', '\\')
+      $settings = [System.IO.File]::ReadAllText($shellSource).Replace('{{SCOOP}}', $scoopRoot)
+      if ([System.IO.File]::ReadAllText($shellTarget) -cne $settings) {
+        $backup = Join-Path $paths.User 'persist\nilesoft-shell\shell.nss.bak'
+        if (-not (Test-Path -LiteralPath $backup)) {
+          [System.IO.File]::Copy($shellTarget, $backup)
+        }
+        # Write in place to preserve Scoop's hard link to the persistent file.
+        [System.IO.File]::WriteAllText($shellTarget, $settings, [System.Text.Encoding]::UTF8)
+      }
     }
 
     Write-Info 'Creating the Tig shim for LazyGit custom commands.'
