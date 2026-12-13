@@ -1,16 +1,16 @@
 # Zellij shortcuts
 
-The source of truth is [config.kdl](.config/zellij/config.kdl). This config clears Zellij's default
-bindings, so only the configured shortcuts apply. `Ctrl+P`, then `n` means press the keys in
-sequence; `Ctrl+P` by itself enters Pane mode. `Shift` is written explicitly when required.
+The [local config](.config/zellij/config.kdl) overrides shortcuts from the
+[Zellij 0.46.1 default preset](https://github.com/zellij-org/zellij/blob/v0.46.1/zellij-utils/assets/keybinds/default.kdl).
+`Ctrl+P`, then `n` means press the keys in sequence. `Ctrl+P` by itself enters Pane mode.
 
-Most shortcuts below work outside Locked mode. Press `Alt+Q` to lock or unlock manually.
+Most shortcuts below work outside Locked mode. Press `Alt+Q` or `Ctrl+G` to lock or unlock.
 
 ## Common shortcuts
 
 | Shortcut           | Action                                            |
 | ------------------ | ------------------------------------------------- |
-| `Alt+Q`            | Toggle Locked and Normal modes                    |
+| `Alt+Q` / `Ctrl+G` | Toggle Locked and Normal modes                    |
 | `Alt+H/J/K/L`      | Focus an adjacent pane or stack; stay in this tab |
 | `Alt+Arrow`        | Resize toward the arrow direction                 |
 | `Alt+N` / `Alt+P`  | Next / previous tab                               |
@@ -34,10 +34,10 @@ Most shortcuts below work outside Locked mode. Press `Alt+Q` to lock or unlock m
 
 | Shortcut      | Plugin                         |
 | ------------- | ------------------------------ |
-| `Ctrl+Y`      | Room: search tabs              |
-| `Alt+Y`       | Forgot: keybinding reference   |
-| `Alt+Shift+Y` | Zellij Palette: search actions |
-| `Alt+Shift+H` | Harpoon: favorite panes        |
+| `Ctrl+Y`      | Room (tab search)              |
+| `Alt+Y`       | Zellij Palette (action search) |
+| `Alt+Shift+Y` | Forgot (shortcut reference)    |
+| `Alt+Shift+M` | Harpoon (favorite panes)       |
 
 ## Pane mode (`Ctrl+P`)
 
@@ -49,6 +49,7 @@ Most shortcuts below work outside Locked mode. Press `Alt+Q` to lock or unlock m
 | `n`                 | New pane                               |
 | `r` / `d`           | Split right / down                     |
 | `s`                 | New stacked pane                       |
+| `Shift+S`           | Toggle stack titles between row/column |
 | `x`                 | Close focused pane                     |
 | `c`                 | Rename pane                            |
 | `f` / `Shift+f`     | Fullscreen / fullscreen without UI     |
@@ -57,6 +58,8 @@ Most shortcuts below work outside Locked mode. Press `Alt+Q` to lock or unlock m
 | `i`                 | Toggle pinned floating pane            |
 | `p`                 | Switch focus                           |
 | `z`                 | Toggle pane frames                     |
+| `Shift+Z`           | Toggle tab and status bars             |
+| `u`                 | Mute or unmute pane notifications      |
 
 Broot, Yazi, and Lazygit open in a floating pane from the focused pane's directory and close on
 exit. Type to filter immediately in Broot. Each tool uses its usual editor configuration. Use `br`
@@ -75,6 +78,7 @@ from a shell to change that shell's directory.
 | `b`                       | Break pane into a new tab           |
 | `[` / `]`                 | Break pane to the left / right      |
 | `Tab`                     | Toggle between current and last tab |
+| `u`                       | Mute or unmute tab notifications    |
 
 ## Resize (`Ctrl+N`) and Move (`Ctrl+H`) modes
 
@@ -110,6 +114,11 @@ another pane without changing tabs, and `Alt+Arrow` resizes a pane; both return 
 | ------- | --------------------- | ------------------------------------------------------- |
 | Session | `a` / `c` / `l` / `p` | About / configuration / layout manager / plugin manager |
 | Session | `s` / `w`             | Share / session manager                                 |
+| Session | `i` / `n`             | Open Inbox / jump to next pane needing attention        |
+| Session | `Tab`                 | Toggle between sessions                                 |
+| Session | left/right arrow      | Go back/forward in session history                      |
+| Session | `r`                   | Rename the session                                      |
+| Session | `u`                   | Mute or unmute session notifications                    |
 | Session | `f`                   | Toggle host fullscreen                                  |
 | Session | `[` / `]`             | Focus guest / host session                              |
 | Session | `d`                   | Detach                                                  |
@@ -123,10 +132,14 @@ another pane without changing tabs, and `Alt+Arrow` resizes a pane; both return 
 | Tmux    | `d`                   | Detach                                                  |
 | Tmux    | `Ctrl+B`              | Send a literal `Ctrl+A` to the pane                     |
 
-`Enter` or `Esc` returns from most modes to Normal. In a rename prompt, `Enter` accepts the name;
-`Esc` undoes the rename and returns to Tab or Pane mode. `Ctrl+C` returns to Normal from rename
-prompts. In Scroll and Search modes, `Ctrl+C` jumps to the bottom of scrollback and returns to
-Normal.
+The Inbox shows panes that need attention across sessions. Its live preview lets you inspect or
+interact with a pane before switching to it. Within the session manager, `Tab` switches between
+the session list and Inbox. See the [Inbox guide](https://zellij.dev/documentation/inbox.html).
+
+`Enter` or `Esc` returns from most modes to Normal. In a rename prompt, `Enter` accepts the name
+and `Esc` restores the old name and returns to Pane, Tab or Session mode. `Ctrl+C` returns to Normal
+from rename prompts. In Scroll and Search modes, `Ctrl+C` jumps to the bottom of scrollback and
+returns to Normal.
 
 ## Neovim integration
 

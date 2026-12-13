@@ -82,7 +82,7 @@ terminal's Medium weight to every UI.
 
 - Rounded borders recur in Neovim floating windows and fzf-lua, Lazygit, and Btop. Zed deliberately
   uses square text selections; Zellij disables pane frames while retaining tab and status bars in
-  its custom layout. These choices apply to different surfaces.
+  the default layout. These choices apply to different surfaces.
 - Neovim dims inactive windows. Zed uses active-pane border size 2.0 and inactive opacity 0.85.
   Lazygit differentiates active, inactive, and searching borders and selected rows.
 - WezTerm keeps its fancy tab bar visible even with one tab, shows tab indices, and hides the
@@ -105,8 +105,7 @@ Sources: `wezterm/.config/wezterm/appearance.lua`, `nvim/.config/nvim/lua/core/o
 `nvim/.config/nvim/lua/plugins/fzf-lua-config.lua`,
 `nvim/.config/nvim/lua/lsp/blink-cmp-config.lua`, `zed/.config/zed/settings.shared.json`,
 `zsh/.config/zsh/fzfrc`, `bash/.config/bash/fzfrc`, `powershell/.config/powershell/fzfrc`,
-`zellij/.config/zellij/config.kdl`, `zellij/.config/zellij/layouts/custom.kdl`, and the Lazygit/Btop
-sources above.
+`zellij/.config/zellij/config.kdl`, and the Lazygit/Btop sources above.
 
 ## Current Cursor and Motion Evidence
 
