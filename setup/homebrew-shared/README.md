@@ -13,12 +13,10 @@ shell helper sourced by developers. Other accounts need only read and execute ac
 On Linux, install the system compiler, standard build utilities, Perl, CA certificates, sudo, and
 ACL utilities. Compatible system Git and curl are sufficient for the first installation. If either
 tool is too old, the administrator can supply it in `/opt/bootstrap/bin`. Keep that directory and
-its ancestors protected from developer writes. The installer and provisioning checks can use those
-binaries through PATH. Homebrew chooses the Git and curl for its own package operations. If Bundle
-reports that it cannot find a compatible tool on a legacy host, provide a compatible system package
-or an existing brewed copy and retry `apply`. Before the first publication, the provisioner tests
-brewed Git and curl over HTTPS as `linuxbrew`. See the [CentOS 7 guide](centos7.md) for real-host
-validation.
+its ancestors protected from developer writes. During bootstrap, the provisioner adds that directory
+to the Brew owner's PATH and passes the selected Git and curl paths to Homebrew for Bundle. Before
+the first publication, it switches back to Homebrew's default tool selection and tests brewed Git
+and curl over HTTPS as `linuxbrew`. See the [CentOS 7 guide](centos7.md) for real-host validation.
 [Homebrew tool selection](https://github.com/Homebrew/brew/blob/HEAD/Library/Homebrew/utils/tool.sh)
 
 On macOS, select working developer tools and run the administrator commands from a native arm64

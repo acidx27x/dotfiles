@@ -11,15 +11,21 @@ fi
 [[ $PWD == /usr && $USER == testbrew && $HOME == "${prefix%/*}/owner" ]]
 [[ $HOMEBREW_NO_SUDO == 1 && $HOMEBREW_NO_AUTO_UPDATE == 1 && $HOMEBREW_NO_INSTALL_CLEANUP == 1 ]]
 [[ -z ${PRIVATE_SENTINEL:-} ]]
-[[ -z ${HOMEBREW_GIT_PATH+x} && -z ${HOMEBREW_CURL_PATH+x} ]]
 [[ -z ${HOMEBREW_FORCE_BREWED_GIT+x} && -z ${HOMEBREW_FORCE_BREWED_CURL+x} ]]
 system_path=/usr/bin:/bin:/usr/sbin:/sbin
 fixture_system_path="${prefix%/*}/system/bin:$system_path"
+bootstrap_bin="${prefix%/*}/opt/bootstrap/bin"
 case $PATH in
-  "${prefix%/*}/opt/bootstrap/bin:$system_path" | "${prefix%/*}/opt/bootstrap/bin:$fixture_system_path")
+  "$bootstrap_bin:$system_path" | "$bootstrap_bin:$fixture_system_path")
+    if [[ ${HOMEBREW_GIT_PATH:-} != "$bootstrap_bin/git" ||
+      ${HOMEBREW_CURL_PATH:-} != "$bootstrap_bin/curl" ]]; then
+      echo 'Fixture Brew did not receive the selected bootstrap Git and curl.' >&2
+      exit 89
+    fi
     printf 'bootstrap %s\n' "$*" >>"$HOME/brew-operations"
     ;;
   "$system_path" | "$fixture_system_path")
+    [[ -z ${HOMEBREW_GIT_PATH+x} && -z ${HOMEBREW_CURL_PATH+x} ]]
     printf 'system %s\n' "$*" >>"$HOME/brew-operations"
     ;;
   *) exit 88 ;;

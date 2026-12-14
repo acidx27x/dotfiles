@@ -201,7 +201,13 @@ as_owner() (
 )
 
 brew_owner() {
-  as_owner "$prefix/bin/brew" "$@"
+  if [[ "$platform" == Linux && "$owner_path" == "$bootstrap_bin:"* ]]; then
+    # Brew needs explicit hints to consider tools outside its system and formula paths.
+    as_owner /usr/bin/env HOMEBREW_GIT_PATH="$owner_git" HOMEBREW_CURL_PATH="$owner_curl" \
+      "$prefix/bin/brew" "$@"
+  else
+    as_owner "$prefix/bin/brew" "$@"
+  fi
 }
 
 verify_brew_prefix() {

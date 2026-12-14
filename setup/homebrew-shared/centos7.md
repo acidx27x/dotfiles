@@ -18,9 +18,8 @@ the same kernel and architecture as the shared host.
    dependencies, Git HTTPS helper, and a working trust store. Keep the bootstrap tree under
    administrator control and verify its packages against their published checksums. The provisioning
    preflight runs the compiler and tests curl/TLS and Git HTTPS in the Brew owner's effective
-   environment. Homebrew chooses the tools used by Bundle. If it reports that no compatible system
-   or brewed copy is available, provide compatible system packages from trusted repositories or an
-   existing brewed installation before retrying `apply`.
+   environment. During bootstrap, the provisioner passes the selected Git and curl paths to Homebrew
+   for Bundle.
 3. Use `plan`, `apply`, and `check` from the [admin guide](README.md). Record the bootstrap tool
    versions and the package versions reported by the checks.
 4. After the first successful publication, move the bootstrap directory aside on the disposable

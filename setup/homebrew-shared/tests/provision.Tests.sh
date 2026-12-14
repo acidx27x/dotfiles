@@ -258,6 +258,8 @@ if [[ $backend == linux ]]; then
     [[ -z $(find "$published" -name '.apply.*' -print) ]]
     rm "$FIXTURE/owner/fail-brewed-$tool-https"
   done
+  mv "$FIXTURE/bootstrap-removed" "${bootstrap%/*}"
+  touch "$FIXTURE/system/bin/old-git" "$FIXTURE/system/bin/old-curl"
 fi
 rm "$FIXTURE/compiler-preflight"
 run apply
@@ -265,11 +267,11 @@ run apply
 rm "$FIXTURE/compiler-preflight"
 [[ $(wc -l <"$FIXTURE/owner/installations") -eq 2 ]]
 if [[ $backend == linux ]]; then
-  grep -F 'system bundle install --no-upgrade' "$FIXTURE/owner/brew-operations" >/dev/null
+  grep -F 'bootstrap bundle install --no-upgrade' "$FIXTURE/owner/brew-operations" >/dev/null
   grep -F 'system bundle check --no-upgrade' "$FIXTURE/owner/brew-operations" >/dev/null
-  [[ -f $published/.bootstrap-tools-ready && ! -e ${bootstrap%/*} ]]
+  [[ -f $published/.bootstrap-tools-ready ]]
+  mv "${bootstrap%/*}" "$FIXTURE/bootstrap-removed"
   touch "$FIXTURE/owner/fail-brewed-git-https" "$FIXTURE/owner/fail-brewed-curl-https"
-  touch "$FIXTURE/system/bin/old-git" "$FIXTURE/system/bin/old-curl"
   run plan
   grep -Fx 'git version 2.45.0' "$log" >/dev/null
   grep -Fx 'curl 8.9.0' "$log" >/dev/null
