@@ -594,6 +594,9 @@ main() {
         "$admin_dir"
       validate_state
       platform_owner_tools bootstrap
+      if [[ "$platform" == Linux ]]; then
+        platform_verify_owner_tools || status=1
+      fi
       return "$status"
       ;;
     apply)

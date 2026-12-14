@@ -105,21 +105,35 @@ platform_verify_owner_https() {
     fail "curl at $owner_curl failed to reach the installer over HTTPS as $owner. Fix HTTPS access and retry apply."
 }
 
-platform_verify_owner_tools() {
-  local git_version curl_version
-  git_version="$(as_owner "$owner_git" --version)" ||
-    fail "Git at $owner_git cannot run as $owner. Repair that executable and retry apply."
-  curl_version="$(as_owner "$owner_curl" --version)" ||
-    fail "curl at $owner_curl cannot run as $owner. Repair that executable and retry apply."
+platform_verify_owner_tools() (
+  local git_version git_number curl_version message status=0 run_as="as $owner"
+  local -a version_command=(as_owner)
+  # A root caller must run brewed tools as the dedicated owner.
+  if [[ "$action" == plan ]] &&
+    { ((EUID != 0)) || [[ ! -f "$admin_dir/.bootstrap-tools-ready" ]]; }; then
+    cd /usr || fail 'Cannot enter /usr for version checks. Restore directory access and retry.'
+    version_command=(/usr/bin/env -i PATH="$owner_path" LC_ALL=C)
+    run_as='during plan'
+  fi
+  git_version="$("${version_command[@]}" "$owner_git" --version)" ||
+    fail "Git at $owner_git cannot run $run_as. Repair that executable and retry apply."
+  curl_version="$("${version_command[@]}" "$owner_curl" --version)" ||
+    fail "curl at $owner_curl cannot run $run_as. Repair that executable and retry apply."
   printf '%s\n' "$git_version"
   printf '%s\n' "$curl_version" | sed -n '1p'
-  [[ "$(printf '%s\n' 2.30.0 "${git_version#git version }" | sort -V | head -n 1)" == 2.30.0 ]] ||
-    fail "Git at $owner_git reports $git_version. Install Git 2.30.0 or newer and retry apply."
+  git_number="${git_version#git version }"
+  if [[ "$(printf '%s\n' 2.30.0 "$git_number" | sort -V | head -n 1)" != 2.30.0 ]]; then
+    message="Git at $owner_git reports $git_version. Install Git 2.30.0 or newer and retry apply."
+    [[ "$action" == plan ]] || fail "$message"
+    printf 'homebrew-shared: %s\n' "$message" >&2
+    status=1
+  fi
   curl_version="${curl_version%%$'\n'*}"
   curl_version="${curl_version#curl }"
   [[ "$(printf '%s\n' 7.41.0 "${curl_version%% *}" | sort -V | head -n 1)" == 7.41.0 ]] ||
     fail "curl at $owner_curl reports $curl_version. Install curl 7.41.0 or newer and retry apply."
-}
+  return "$status"
+)
 
 platform_stat() {
   stat -c '%u %g %a' -- "$1"

@@ -36,7 +36,8 @@ sudo ./setup/homebrew-shared/manage.sh apply
 sudo ./setup/homebrew-shared/manage.sh check
 ```
 
-`plan` previews prerequisites, conflicts, and changes without writes or downloads. Resolve ownership
+`plan` previews prerequisites, conflicts, and changes without writes or downloads. On Linux it
+checks the selected Git and curl versions and reports both if they are too old. Resolve ownership
 conflicts before applying. Use a clean prefix or one already prepared for the dedicated owner.
 
 `apply` takes an exclusive lock on the Brew owner's home directory. Use a filesystem that supports

@@ -61,8 +61,8 @@ cat >"$bootstrap/git" <<'STUB'
 #!/bin/bash
 case "$1" in
   --version)
-    if [[ -e ${HOME%/*}/old-git ]]; then
-      echo 'git version 1.8.3'
+    if [[ -e ${0%/*}/old-git ]]; then
+      echo 'git version 2.22.0'
     else
       echo 'git version 2.45.0'
     fi
@@ -74,7 +74,11 @@ STUB
 cat >"$bootstrap/curl" <<'STUB'
 #!/bin/bash
 if [[ $1 == --version ]]; then
-  echo 'curl 8.9.0'
+  if [[ -e ${0%/*}/old-curl ]]; then
+    echo 'curl 7.29.0'
+  else
+    echo 'curl 8.9.0'
+  fi
   exit
 fi
 [[ " $* " != *' --output /dev/null '* ]] || exit 0
@@ -128,6 +132,22 @@ reject_global_brew() {
   rm "$global/brew"
 }
 
+if [[ $backend == linux ]]; then
+  touch "$bootstrap/old-git" "$bootstrap/old-curl"
+  status=0
+  "$test_bash" "$repo/manage.sh" plan >"$log" 2>"$FIXTURE/stderr" || status=$?
+  if [[ $status != 1 ]]; then
+    echo "Expected plan with outdated bootstrap tools to exit 1, got $status" >&2
+    exit 1
+  fi
+  grep -F "Git at $bootstrap/git reports git version 2.22.0." "$FIXTURE/stderr" >/dev/null
+  grep -F "curl at $bootstrap/curl reports 7.29.0." "$FIXTURE/stderr" >/dev/null
+  [[ ! -e $FIXTURE/owner && ! -e $FIXTURE/account && ! -e $FIXTURE/prefix &&
+    ! -e $FIXTURE/compiler-preflight ]]
+  rm "$bootstrap/old-curl"
+  reject plan "Git at $bootstrap/git reports git version 2.22.0." 'Install Git 2.30.0 or newer'
+  rm "$bootstrap/old-git"
+fi
 run plan
 reject uninstall "$FIXTURE/owner is missing" <<<"$FIXTURE/prefix"
 [[ ! -e $FIXTURE/owner ]]
@@ -174,12 +194,15 @@ FIXTURE_SUDO_LISTING='User another-user is not allowed to run sudo on buildhost.
   reject apply 'Cannot verify sudo privileges for testbrew'
 [[ ! -e $published ]]
 if [[ $backend == linux ]]; then
-  touch "$FIXTURE/old-git"
-  reject apply "Git at $bootstrap/git reports git version 1.8.3." \
+  touch "$bootstrap/old-git"
+  reject apply "Git at $bootstrap/git reports git version 2.22.0." \
     'Install Git 2.30.0 or newer and retry apply.'
   [[ ! -e $published ]]
-  rm "$FIXTURE/old-git"
+  rm "$bootstrap/old-git"
   mv "${bootstrap%/*}" "$FIXTURE/bootstrap-removed"
+  touch "$FIXTURE/system/bin/old-curl"
+  reject plan "curl at $FIXTURE/system/bin/curl reports 7.29.0." 'Install curl 7.41.0 or newer'
+  rm "$FIXTURE/system/bin/old-curl"
   run plan
   [[ ! -e $published && ! -e ${bootstrap%/*} ]]
 fi
@@ -223,6 +246,12 @@ if [[ $backend == linux ]]; then
   grep -F 'system bundle check --no-upgrade' "$FIXTURE/owner/brew-operations" >/dev/null
   [[ -f $published/.bootstrap-tools-ready && ! -e ${bootstrap%/*} ]]
   touch "$FIXTURE/owner/fail-brewed-git-https" "$FIXTURE/owner/fail-brewed-curl-https"
+  touch "$FIXTURE/system/bin/old-git" "$FIXTURE/system/bin/old-curl"
+  run plan
+  grep -Fx 'git version 2.45.0' "$log" >/dev/null
+  grep -Fx 'curl 8.9.0' "$log" >/dev/null
+  [[ ! -e $FIXTURE/compiler-preflight ]]
+  rm "$FIXTURE/system/bin/old-git" "$FIXTURE/system/bin/old-curl"
 fi
 FIXTURE_SUDO_STATUS=1 run check
 if [[ $backend == linux ]]; then
