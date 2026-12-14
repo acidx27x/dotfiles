@@ -129,6 +129,8 @@ reject_global_brew() {
 }
 
 run plan
+reject uninstall "$FIXTURE/owner is missing" <<<"$FIXTURE/prefix"
+[[ ! -e $FIXTURE/owner ]]
 [[ -z $(ls -A "$FIXTURE/etc") && ! -e $FIXTURE/prefix && ! -e $FIXTURE/account ]]
 reject_global_brew
 mkdir "$FIXTURE/etc/paths.d"
@@ -272,6 +274,7 @@ done
   exit 1
 }
 reject apply 'Another shared Homebrew apply' 'Wait for it to finish and retry.'
+reject uninstall 'Another shared Homebrew apply' <<<"$FIXTURE/prefix"
 if [[ $backend == linux && ${FIXTURE_MACOS_LOCK:-} == 1 ]]; then
   touch "$FIXTURE/no-lockf"
   reject apply 'Another shared Homebrew apply' 'Wait for it to finish and retry.'
@@ -428,6 +431,55 @@ run check
 mv "$repo" "$FIXTURE/checkout-offline"
 [[ $("$FIXTURE/prefix/opt/ninja/bin/ninja") == 'ninja 1' ]]
 [[ -z $(ls -A "$FIXTURE/etc") && ! -e $published/tools ]]
+mv "$FIXTURE/checkout-offline" "$repo"
+
+# Only the managed prefix may be removed, even after adopting an existing Brew.
+prefix="$FIXTURE/prefix"
+reject uninstall 'cancelled' </dev/null
+reject uninstall 'cancelled' <<<"$FIXTURE"
+grep -F "$prefix" "$log" >/dev/null
+mv "$published/.bootstrap-complete" "$FIXTURE/marker"
+reject uninstall '.bootstrap-complete' <<<"$prefix"
+ln -s "$FIXTURE/marker" "$published/.bootstrap-complete"
+reject uninstall '.bootstrap-complete' <<<"$prefix"
+rm "$published/.bootstrap-complete"
+mv "$FIXTURE/marker" "$published/.bootstrap-complete"
+mv "$prefix" "$FIXTURE/real-prefix"
+ln -s "$FIXTURE/real-prefix" "$prefix"
+reject uninstall 'not a real directory' <<<"$prefix"
+rm "$prefix"
+mv "$FIXTURE/real-prefix" "$prefix"
+touch "$FIXTURE/wrong-owner"
+reject uninstall 'Ownership conflict' <<<"$prefix"
+rm "$FIXTURE/wrong-owner"
+touch "$FIXTURE/mounted"
+reject uninstall 'mount' <<<"$prefix"
+rm "$FIXTURE/mounted"
+run check
+
+# No Brew executable is needed. Leave other data and external link targets alone.
+rm "$prefix/bin/brew"
+mkdir -p "$FIXTURE/owner/.cache/Homebrew"
+touch "$FIXTURE/owner/.cache/Homebrew/keep" "$prefix/.local-data"
+ln -s "$FIXTURE/external" "$prefix/linked-directory"
+touch "$FIXTURE/skip-delete"
+reject uninstall 'incomplete' 'retry uninstall' <<<"$prefix"
+[[ -f $published/.bootstrap-complete && -f $prefix/.local-data ]]
+rm "$FIXTURE/skip-delete"
+touch "$FIXTURE/interrupt-uninstall"
+status=0
+"$test_bash" "$repo/manage.sh" uninstall <<<"$prefix" >"$log" 2>&1 || status=$?
+[[ $status -eq 143 && -f $published/.bootstrap-complete && ! -e $published/env.sh ]]
+rm "$FIXTURE/interrupt-uninstall"
+run uninstall <<<"$prefix"
+[[ ! -e $prefix && ! -L $prefix && -f $FIXTURE/owner/.cache/Homebrew/keep ]]
+[[ -f $FIXTURE/account && -x $FIXTURE/external/bin/ninja && -x $bootstrap/curl ]]
+[[ -x $FIXTURE/global/bin/neighbor && -f $repo/Brewfile && -f $repo/env.sh ]]
+rm "$FIXTURE/fail-bootstrap"
+run apply
+[[ $(wc -l <"$FIXTURE/owner/installations") -eq 3 && ! -e $prefix/.local-data ]]
+run check
+
 if [[ $backend == linux && ${FIXTURE_MACOS_LOCK:-} == 1 ]]; then
   printf 'Provisioning fixture passed with the macOS lockf contract on Linux\n'
 else

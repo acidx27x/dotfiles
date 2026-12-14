@@ -19,6 +19,12 @@ if [[ $platform == Darwin ]]; then
 fi
 validate_parents() { check_directory "$FIXTURE" 0 '' ''; }
 
+mount() {
+  if [[ -e $FIXTURE/mounted ]]; then
+    printf 'fixture on %s/var/data type tmpfs (rw)\n' "$prefix"
+  fi
+}
+
 getfacl() { "$FIXTURE_GETFACL" "$@"; }
 
 # Enforce the older macOS file-and-command contract when exercising it on Linux.
@@ -58,7 +64,11 @@ platform_stat() {
       uid=0
       [[ ! -e $FIXTURE/owner-taken ]] || uid=8100
       ;;
-    "$owner_home"/* | "$prefix" | "$prefix"/*) uid=8100 ;;
+    "$prefix")
+      uid=8100
+      [[ ! -e $FIXTURE/wrong-owner ]] || uid=0
+      ;;
+    "$owner_home"/* | "$prefix"/*) uid=8100 ;;
     "$FIXTURE") uid=0 ;;
     "$FIXTURE"/*) uid=0 ;;
     *)
@@ -120,6 +130,14 @@ sudo() {
   if [[ ${!#} == "$admin_dir/.apply.XXXXXXXX" && -e $FIXTURE/interrupt-stage ]]; then
     kill -TERM "$$"
     return 1
+  fi
+  if [[ ${!#} == -delete ]]; then
+    [[ ! -e $FIXTURE/skip-delete ]] || return 0
+    if [[ -e $FIXTURE/interrupt-uninstall ]]; then
+      rm "$admin_dir/env.sh"
+      kill -TERM "$$"
+      return 1
+    fi
   fi
   if [[ ${!#} == "$admin_dir/env.sh" && "$*" == *" /bin/mv -f "* &&
     -e $FIXTURE/pause-publish && ! -e $FIXTURE/publish-ready ]]; then

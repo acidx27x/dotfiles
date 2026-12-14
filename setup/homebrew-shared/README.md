@@ -233,10 +233,27 @@ publish the edited manifest, confirm that projects and other formulae can do wit
 removal breaks a legacy host, stop package maintenance, restore the snapshot paths together at their
 original locations, run `check`, and repeat the developer smoke tests.
 
-Removing the whole prefix also removes the shared helper and manifest. The owner account and caches
-outside the prefix remain. Check deployed binaries before removing the prefix. For example, a Linux
-executable linked to Homebrew's loader or glibc can stop running when the prefix disappears. See the
-[runtime checks](centos7.md#build-and-debug-a-threaded-program).
+## Uninstall shared Homebrew
+
+**This permanently deletes everything in the prefix**, including packages and data that predate this
+setup, the shared helper and the published Brewfile. Back up the prefix and stop builds and services
+that use it. A Linux executable linked to Homebrew's loader or glibc can stop running when the
+prefix disappears. See the [runtime checks](centos7.md#build-and-debug-a-threaded-program). Run
+`homebrew-shared-path-remove` in active developer shells before removal.
+
+```sh
+sudo ./setup/homebrew-shared/manage.sh uninstall
+```
+
+Confirm by typing the displayed prefix exactly (`/home/linuxbrew/.linuxbrew` on Linux or
+`/opt/homebrew` on macOS). Press Enter without typing anything to cancel. The command shares the
+`apply` lock and requires the dedicated owner and `$prefix/etc/homebrew-shared/.bootstrap-complete`
+marker. It refuses symlinked prefixes and mounts at or below the prefix. It works even if the `brew`
+executable is missing.
+
+The owner account, its home directory, external caches and `/opt/bootstrap` remain. If removal stops
+while deleting packages, fix the reported issue and rerun `uninstall` while the marker is present.
+Run `apply` and `check` to reinstall from the repository Brewfile.
 
 ## Verify developer access
 

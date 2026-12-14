@@ -358,18 +358,22 @@ report_versions() {
   esac
 }
 
+lock_owner_home() {
+  # The root-owned parent keeps the home inode stable across apply and uninstall.
+  [[ -d "$owner_home" && ! -L "$owner_home" ]] ||
+    fail "$owner_home is missing or is not a real directory. Restore the directory and retry."
+  exec 9<"$owner_home" || fail "Cannot open $owner_home for locking. Restore access and retry."
+  platform_lock ||
+    fail 'Another shared Homebrew apply or uninstall is running. Wait for it to finish and retry.'
+}
+
 apply() {
   local status=0 needs_bootstrap=yes directory
-  # The root-owned parent keeps the home inode stable. Lock it across account creation and apply.
   if ! exists "$owner_home"; then
     mkdir -m 0700 "$owner_home" 2>/dev/null || exists "$owner_home" ||
       fail "Cannot create $owner_home. Restore parent directory access and retry apply."
   fi
-  [[ -d "$owner_home" && ! -L "$owner_home" ]] ||
-    fail "$owner_home is missing or is not a real directory. Restore the directory and retry."
-  exec 9<"$owner_home" || fail "Cannot open $owner_home for locking. Restore access and retry apply."
-  platform_lock || fail 'Another shared Homebrew apply is in progress. Wait for it to finish and retry.'
-
+  lock_owner_home
   validate_state
   [[ -f "$script_dir/Brewfile" && -f "$script_dir/env.sh" ]] ||
     fail "Brewfile or env.sh is missing from $script_dir. Restore the checkout and retry apply."
@@ -460,6 +464,44 @@ apply() {
   printf '\nDeveloper configuration ready in %s\n' "$admin_dir"
 }
 
+uninstall() {
+  local marker="$admin_dir/.bootstrap-complete" confirmation mounts remaining owner_path="$PATH"
+  lock_owner_home
+  [[ -f "$marker" && ! -L "$marker" ]] ||
+    fail "Refusing to uninstall $prefix without a regular $marker file."
+
+  printf 'This permanently deletes %s, including all pre-existing packages and data.\n' "$prefix"
+  printf 'The %s account, its home and caches outside the prefix will remain.\n' "$owner"
+  printf 'Type the full prefix to confirm removal: '
+  if ! IFS= read -r confirmation || [[ "$confirmation" != "$prefix" ]]; then
+    fail 'Uninstall cancelled. No files were removed.'
+  fi
+
+  # Check the live paths after confirmation. A bind mount can share the prefix's device.
+  mounts="$(mount)" || fail 'Cannot inspect mounts. Check the system mount table and retry.'
+  if [[ "$mounts" == *" on $prefix "* || "$mounts" == *" on $prefix/"* ]]; then
+    fail "Refusing to remove a mount at or under $prefix. Unmount it and retry."
+  fi
+  validate_state
+  [[ "$home_pending" == no && -f "$marker" ]] ||
+    fail "Cannot verify the dedicated owner and $marker. Inspect the installation and retry."
+
+  # Keep the marker until the tree is empty so an interrupted removal can be retried.
+  local -a contents=("$prefix" -xdev -mindepth 1
+    ! -path "$prefix/etc" ! -path "$admin_dir" ! -path "$marker")
+  if ! as_owner /usr/bin/find "${contents[@]}" -delete ||
+    ! remaining="$(as_owner /usr/bin/find "${contents[@]}" -print -quit)" ||
+    [[ -n "$remaining" ]]; then
+    fail "Removal of $prefix is incomplete. Check write access for $owner and retry uninstall."
+  fi
+  if ! as_owner /bin/rm -- "$marker" ||
+    ! as_owner /bin/rmdir "$admin_dir" "$prefix/etc" ||
+    ! rmdir "$prefix"; then
+    fail "Cannot finish removing $prefix. Inspect the remaining directories before retrying."
+  fi
+  printf 'Removed shared Homebrew from %s.\n' "$prefix"
+}
+
 check() {
   validate_state
   [[ -n "$owner_uid" && -d "$owner_home" ]] ||
@@ -490,8 +532,8 @@ check() {
 }
 
 main() {
-  if [[ $# != 1 || ("$1" != plan && "$1" != apply && "$1" != check) ]]; then
-    printf 'Usage: %s {plan|apply|check}\n' "${0##*/}" >&2
+  if [[ $# != 1 || ("$1" != plan && "$1" != apply && "$1" != check && "$1" != uninstall) ]]; then
+    printf 'Usage: %s {plan|apply|check|uninstall}\n' "${0##*/}" >&2
     exit 2
   fi
   export PATH=/usr/bin:/bin:/usr/sbin:/sbin LC_ALL=C
@@ -559,6 +601,7 @@ main() {
       apply
       ;;
     check) check ;;
+    uninstall) uninstall ;;
   esac
 }
 
