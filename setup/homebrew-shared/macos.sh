@@ -24,7 +24,6 @@ platform_prerequisites() {
       /etc/paths.d/homebrew \
       'Provisioning can continue. Ask the administrator to review that file before enabling shared access.' >&2
   fi
-  printf '%s\n' 'Apply will test the selected developer tools as macbrew.'
 }
 
 platform_owner_tools() { :; }
@@ -63,6 +62,7 @@ platform_create_account() {
 }
 
 platform_preflight() {
+  printf 'Testing the selected developer tools as %s.\n' "$owner"
   as_owner /usr/bin/xcrun clang --version ||
     fail "The selected Xcode tools cannot run as $owner. Repair them and retry apply."
   printf 'int main(void) { return 0; }\n' |

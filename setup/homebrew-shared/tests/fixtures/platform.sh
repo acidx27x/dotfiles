@@ -15,7 +15,7 @@ platform_prerequisites() { :; }
 platform_account() { :; }
 platform_create_account() { touch "$FIXTURE/account"; }
 if [[ $platform == Darwin ]]; then
-  platform_preflight() { :; }
+  platform_preflight() { touch "$FIXTURE/compiler-preflight"; }
 fi
 validate_parents() { check_directory "$FIXTURE" 0 '' ''; }
 
@@ -110,6 +110,9 @@ sudo() {
   fi
   [[ $1 == -n && $2 == -u && $3 == testbrew && $4 == -- ]] || return 2
   shift 4
+  if [[ "$*" == *" /usr/bin/gcc "* || "$*" == *" /usr/bin/g++ "* ]]; then
+    touch "$FIXTURE/compiler-preflight"
+  fi
   # The fixture account has no effective write permission when the owner bit is clear.
   if [[ ${!#} == "$prefix" && $(find "$prefix" -perm -0200 -print -quit) != "$prefix" ]]; then
     return 1

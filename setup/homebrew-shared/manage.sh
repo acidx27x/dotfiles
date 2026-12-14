@@ -327,13 +327,15 @@ verify_tools() {
 }
 
 publish() {
-  as_owner /bin/mv -f "$stage/Brewfile" "$admin_dir/Brewfile" ||
+  cmp -s "$stage/Brewfile" "$admin_dir/Brewfile" ||
+    as_owner /bin/mv -f "$stage/Brewfile" "$admin_dir/Brewfile" ||
     fail "Cannot publish $admin_dir/Brewfile. Restore write access and retry apply."
   if [[ "$platform" == Linux && ! -f "$admin_dir/.bootstrap-tools-ready" ]]; then
     as_owner /bin/mv -f "$stage/.bootstrap-tools-ready" "$admin_dir/.bootstrap-tools-ready" ||
       fail "Cannot record verified Git and curl in $admin_dir. Restore write access and retry apply."
   fi
-  as_owner /bin/mv -f "$stage/env.sh" "$admin_dir/env.sh" ||
+  cmp -s "$stage/env.sh" "$admin_dir/env.sh" ||
+    as_owner /bin/mv -f "$stage/env.sh" "$admin_dir/env.sh" ||
     fail "Cannot publish $admin_dir/env.sh. Restore write access and retry apply."
 }
 
@@ -383,7 +385,11 @@ apply() {
       fail "Cannot prepare $owner_home. Restore write access for the administrator and retry."
     fi
   fi
-  platform_preflight
+  # Bundle can fail after Brew is installed but before Linux has verified brewed Git and curl.
+  if [[ ! -f "$admin_dir/.bootstrap-complete" ||
+    ($platform == Linux && ! -f "$admin_dir/.bootstrap-tools-ready") ]]; then
+    platform_preflight
+  fi
 
   if [[ -f "$admin_dir/.bootstrap-complete" ]]; then
     verify_brew_prefix
@@ -451,7 +457,7 @@ apply() {
     fail 'The new Brewfile has missing installed entries. Resolve the Bundle error and retry apply.'
   verify_tools "$stage/Brewfile"
   publish
-  printf '\nPublished developer configuration in %s\n' "$admin_dir"
+  printf '\nDeveloper configuration ready in %s\n' "$admin_dir"
 }
 
 check() {

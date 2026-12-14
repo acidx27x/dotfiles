@@ -211,7 +211,10 @@ if [[ $backend == linux ]]; then
     rm "$FIXTURE/owner/fail-brewed-$tool-https"
   done
 fi
+rm "$FIXTURE/compiler-preflight"
 run apply
+[[ -f $FIXTURE/compiler-preflight ]]
+rm "$FIXTURE/compiler-preflight"
 [[ $(wc -l <"$FIXTURE/owner/installations") -eq 2 ]]
 if [[ $backend == linux ]]; then
   grep -F 'system bundle install --no-upgrade' "$FIXTURE/owner/brew-operations" >/dev/null
@@ -223,7 +226,6 @@ FIXTURE_SUDO_STATUS=1 run check
 if [[ $backend == linux ]]; then
   grep -Fx 'as: binutils 1' "$log" >/dev/null
   grep -Fx 'ld: binutils 1' "$log" >/dev/null
-  rm "$FIXTURE/owner/fail-brewed-git-https" "$FIXTURE/owner/fail-brewed-curl-https"
 fi
 cmp "$repo/Brewfile" "$published/Brewfile"
 cmp "$repo/env.sh" "$published/env.sh"
@@ -245,8 +247,18 @@ reject apply "$FIXTURE/prefix/share/lua points outside $FIXTURE/prefix to $FIXTU
 [[ $(readlink "$FIXTURE/prefix/share/lua") == "$FIXTURE/global/bin" ]]
 [[ $("$FIXTURE/global/bin/neighbor") == neighbor ]]
 rm "$FIXTURE/prefix/share/lua"
+ln "$published/Brewfile" "$FIXTURE/original-Brewfile"
+ln "$published/env.sh" "$FIXTURE/original-env.sh"
 run apply
 grep -Fx None "$log" >/dev/null
+[[ ! -e $FIXTURE/compiler-preflight ]]
+[[ $published/Brewfile -ef $FIXTURE/original-Brewfile ]]
+[[ $published/env.sh -ef $FIXTURE/original-env.sh ]]
+if [[ $backend == linux ]]; then
+  [[ $(grep -Fxc 'git version 2.45.0' "$log") == 1 && $(grep -Fxc 'curl 8.9.0' "$log") == 1 ]]
+fi
+
+printf '\n# Updated helper\n' >>"$repo/env.sh"
 touch "$FIXTURE/pause-publish"
 "$test_bash" "$repo/manage.sh" apply >"$FIXTURE/holding-apply" 2>&1 &
 holding_pid=$!
@@ -273,6 +285,7 @@ wait "$holding_pid" || status=$?
   exit 1
 }
 [[ -z $(find "$published" -name '.apply.*' -print) ]]
+[[ $published/env.sh -ef $FIXTURE/original-env.sh ]]
 
 printf 'brew "ninja"\n' >>"$repo/Brewfile"
 touch "$FIXTURE/owner/fail-bundle"
@@ -283,6 +296,10 @@ grep -Fx -- '+fixture-lib 2' "$log" >/dev/null
 [[ -z $(find "$published" -name '.apply.*' -print) ]]
 rm "$FIXTURE/owner/fail-bundle"
 run apply
+[[ ! -e $FIXTURE/compiler-preflight ]]
+if [[ $backend == linux ]]; then
+  rm "$FIXTURE/owner/fail-brewed-git-https" "$FIXTURE/owner/fail-brewed-curl-https"
+fi
 run check
 
 chmod o+w "$FIXTURE/prefix/Cellar/ninja/1/bin/ninja"
@@ -324,7 +341,9 @@ fi
 
 write_brewfile ninja extra-tool >"$repo/Brewfile"
 reject check 'Published Brewfile differs' 'Run apply to update it.'
+ln "$published/env.sh" "$FIXTURE/updated-env.sh"
 run apply
+[[ $published/env.sh -ef $FIXTURE/updated-env.sh ]]
 [[ -x $FIXTURE/prefix/opt/cmake/bin/cmake ]]
 cmp "$repo/Brewfile" "$published/Brewfile"
 run check

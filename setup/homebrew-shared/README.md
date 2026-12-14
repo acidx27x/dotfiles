@@ -42,9 +42,14 @@ conflicts before applying. Use a clean prefix or one already prepared for the de
 `apply` takes an exclusive lock on the Brew owner's home directory. Use a filesystem that supports
 directory locks. The script stages the manifest for the Brew owner even when the checkout is
 private. It creates `$prefix/etc/homebrew-shared` before installation to mark the prefix as managed.
-It publishes `env.sh` and `Brewfile` there after verification. The setup uses Homebrew's own formula
-directories and leaves the system PATH alone. `check` audits the installed manifest, account,
-permissions, executables and versions. It reports unapplied edits in the checkout.
+It publishes `env.sh` and `Brewfile` there after verification, leaving unchanged files in place. The
+setup uses Homebrew's own formula directories and leaves the system PATH alone. `check` audits the
+installed manifest, account, permissions, executables and versions. It reports unapplied edits in
+the checkout.
+
+After bootstrap, `apply` skips the compiler link tests and, on Linux, the GitHub connectivity
+probes. Each run still invokes Bundle and verifies permissions and tools. Installing new
+dependencies can require network access or a working compiler.
 
 The script skips automatic metadata updates, cleanup, and routine upgrades. Installation of a new
 entry can still upgrade a required dependency. Review the version changes printed by `apply`,
