@@ -11,6 +11,7 @@ repo="$FIXTURE/private checkout"
 published="$FIXTURE/prefix/etc/homebrew-shared"
 log="$FIXTURE/result"
 bootstrap="$FIXTURE/opt/bootstrap/bin"
+micromamba="${bootstrap%/*}/micromamba"
 mkdir -p "$repo" "$FIXTURE/etc" "$bootstrap" \
   "$FIXTURE/global/bin" "$FIXTURE/system/bin"
 chmod 0700 "$repo"
@@ -142,10 +143,21 @@ if [[ $backend == linux ]]; then
   fi
   grep -F "Git at $bootstrap/git reports git version 2.22.0." "$FIXTURE/stderr" >/dev/null
   grep -F "curl at $bootstrap/curl reports 7.29.0." "$FIXTURE/stderr" >/dev/null
+  [[ $(grep -Fc "\"$micromamba\" create" "$FIXTURE/stderr") == 1 ]]
+  grep -F 'https://micro.mamba.pm/api/micromamba/linux-' "$FIXTURE/stderr" >/dev/null
+  grep -F "sudo install -D -m 0755 \"\$micromamba_tmp/bin/micromamba\" \"$micromamba\"" \
+    "$FIXTURE/stderr" >/dev/null
+  grep -F -- '--always-copy' "$FIXTURE/stderr" >/dev/null
+  grep -F "sudo chmod -R go-w \"${bootstrap%/*}/tools\"" "$FIXTURE/stderr" >/dev/null
+  grep -F "'git>=2.30.0' 'curl>=7.41.0'" "$FIXTURE/stderr" >/dev/null
+  grep -F "ln -sT ../tools/bin/git \"$bootstrap/git\"" "$FIXTURE/stderr" >/dev/null
+  grep -F "ln -sT ../tools/bin/curl \"$bootstrap/curl\"" "$FIXTURE/stderr" >/dev/null
   [[ ! -e $FIXTURE/owner && ! -e $FIXTURE/account && ! -e $FIXTURE/prefix &&
     ! -e $FIXTURE/compiler-preflight ]]
   rm "$bootstrap/old-curl"
-  reject plan "Git at $bootstrap/git reports git version 2.22.0." 'Install Git 2.30.0 or newer'
+  reject plan "Git at $bootstrap/git reports git version 2.22.0." \
+    "Install Git 2.30.0 or newer in $bootstrap" \
+    "\"$micromamba\" create"
   rm "$bootstrap/old-git"
 fi
 run plan
@@ -196,12 +208,23 @@ FIXTURE_SUDO_LISTING='User another-user is not allowed to run sudo on buildhost.
 if [[ $backend == linux ]]; then
   touch "$bootstrap/old-git"
   reject apply "Git at $bootstrap/git reports git version 2.22.0." \
-    'Install Git 2.30.0 or newer and retry apply.'
+    "Install Git 2.30.0 or newer in $bootstrap" \
+    "\"$micromamba\" create"
   [[ ! -e $published ]]
   rm "$bootstrap/old-git"
+  tools="${bootstrap%/*}/tools"
+  mkdir -p "$tools/include"
+  touch "$tools/include/cursesf.h"
+  chmod 0664 "$tools/include/cursesf.h"
+  reject plan "Ownership or permission conflict at $tools/include/cursesf.h"
+  reject apply "Ownership or permission conflict at $tools/include/cursesf.h"
+  chmod -R go-w "$tools"
+  run plan
   mv "${bootstrap%/*}" "$FIXTURE/bootstrap-removed"
   touch "$FIXTURE/system/bin/old-curl"
-  reject plan "curl at $FIXTURE/system/bin/curl reports 7.29.0." 'Install curl 7.41.0 or newer'
+  reject plan "curl at $FIXTURE/system/bin/curl reports 7.29.0." \
+    "Install curl 7.41.0 or newer in $bootstrap" \
+    "\"$micromamba\" create"
   rm "$FIXTURE/system/bin/old-curl"
   run plan
   [[ ! -e $published && ! -e ${bootstrap%/*} ]]

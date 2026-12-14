@@ -106,8 +106,13 @@ platform_verify_owner_https() {
 }
 
 platform_verify_owner_tools() (
-  local git_version git_number curl_version message status=0 run_as="as $owner"
+  local git_version git_number curl_version status=0 run_as="as $owner"
+  local git_min=2.30.0 curl_min=7.41.0 brewed_git="$prefix/opt/git/bin/git"
+  local install_location="in $bootstrap_bin"
   local -a version_command=(as_owner)
+  if [[ "$owner_git" == "$brewed_git" ]]; then
+    install_location="with Homebrew under $prefix"
+  fi
   # A root caller must run brewed tools as the dedicated owner.
   if [[ "$action" == plan ]] &&
     { ((EUID != 0)) || [[ ! -f "$admin_dir/.bootstrap-tools-ready" ]]; }; then
@@ -122,16 +127,52 @@ platform_verify_owner_tools() (
   printf '%s\n' "$git_version"
   printf '%s\n' "$curl_version" | sed -n '1p'
   git_number="${git_version#git version }"
-  if [[ "$(printf '%s\n' 2.30.0 "$git_number" | sort -V | head -n 1)" != 2.30.0 ]]; then
-    message="Git at $owner_git reports $git_version. Install Git 2.30.0 or newer and retry apply."
-    [[ "$action" == plan ]] || fail "$message"
-    printf 'homebrew-shared: %s\n' "$message" >&2
+  if [[ "$(printf '%s\n' "$git_min" "$git_number" | sort -V | head -n 1)" != "$git_min" ]]; then
+    printf 'homebrew-shared: %s %s\n' "Git at $owner_git reports $git_version." \
+      "Install Git $git_min or newer $install_location, then retry apply." >&2
     status=1
   fi
   curl_version="${curl_version%%$'\n'*}"
   curl_version="${curl_version#curl }"
-  [[ "$(printf '%s\n' 7.41.0 "${curl_version%% *}" | sort -V | head -n 1)" == 7.41.0 ]] ||
-    fail "curl at $owner_curl reports $curl_version. Install curl 7.41.0 or newer and retry apply."
+  if [[ ($status == 0 || "$action" == plan) &&
+    "$(printf '%s\n' "$curl_min" "${curl_version%% *}" | sort -V | head -n 1)" != "$curl_min" ]]; then
+    printf 'homebrew-shared: %s %s\n' "curl at $owner_curl reports $curl_version." \
+      "Install curl $curl_min or newer $install_location, then retry apply." >&2
+    status=1
+  fi
+  if ((status != 0)) && [[ "$owner_git" != "$brewed_git" ]]; then
+    local mamba_platform bootstrap_root="${bootstrap_bin%/*}"
+    case "$architecture" in
+      x86_64) mamba_platform=linux-64 ;;
+      aarch64) mamba_platform=linux-aarch64 ;;
+      *) return "$status" ;;
+    esac
+    cat >&2 <<EOF
+
+Install Micromamba, Git, and curl under $bootstrap_root.
+
+  (
+    set -e
+    micromamba_tmp=\$(mktemp -d)
+    trap 'rm -rf -- "\$micromamba_tmp"' EXIT
+    curl -q -fsSL --proto '=https' --proto-redir '=https' \\
+      "https://micro.mamba.pm/api/micromamba/$mamba_platform/latest" \\
+      -o "\$micromamba_tmp/micromamba.tar.bz2"
+    tar -xjf "\$micromamba_tmp/micromamba.tar.bz2" -C "\$micromamba_tmp" bin/micromamba
+    sudo install -D -m 0755 "\$micromamba_tmp/bin/micromamba" "$bootstrap_root/micromamba"
+    sudo install -d -m 0755 "$bootstrap_bin"
+    sudo -H "$bootstrap_root/micromamba" create --always-copy -p "$bootstrap_root/tools" \\
+      --override-channels -c conda-forge 'git>=$git_min' 'curl>=$curl_min'
+    sudo chmod -R go-w "$bootstrap_root/tools"
+    sudo ln -sT ../tools/bin/git "$bootstrap_bin/git"
+    sudo ln -sT ../tools/bin/curl "$bootstrap_bin/curl"
+  )
+
+Keep the environment and links in the root-owned bootstrap tree. If a link
+destination already exists, review it before replacing it. Rerun plan to check
+the versions, then apply to test HTTPS as $owner.
+EOF
+  fi
   return "$status"
 )
 
