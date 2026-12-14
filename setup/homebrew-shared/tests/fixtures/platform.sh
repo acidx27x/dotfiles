@@ -4,7 +4,8 @@ platform_init() {
   owner=testbrew
   owner_home="$FIXTURE/owner"
   prefix="$FIXTURE/prefix"
-  system_etc="$FIXTURE/etc"
+  owner_home_mode=0711
+  [[ $platform != Darwin ]] || owner_home_mode=0700
   bootstrap_bin="$FIXTURE/opt/bootstrap/bin"
   owner_path=/usr/bin:/bin:/usr/sbin:/sbin
   owner_curl="$bootstrap_bin/curl"
@@ -16,30 +17,9 @@ platform_create_account() { touch "$FIXTURE/account"; }
 if [[ $platform == Darwin ]]; then
   platform_preflight() { :; }
 fi
-validate_admin_parent() { check_directory "$system_etc" 0; }
+validate_parents() { check_directory "$FIXTURE" 0 '' ''; }
 
 getfacl() { "$FIXTURE_GETFACL" "$@"; }
-
-mktemp() {
-  if [[ ${2:-} == "$admin_dir/.apply."* && -e $FIXTURE/interrupt-stage ]]; then
-    kill -TERM "$$"
-    return 1
-  fi
-  command mktemp "$@"
-}
-
-mv() {
-  local attempt
-  if [[ ${3:-} == "$admin_dir/env.sh" && -e $FIXTURE/pause-publish &&
-    ! -e $FIXTURE/publish-ready ]]; then
-    touch "$FIXTURE/publish-ready"
-    for ((attempt = 0; attempt < 100; attempt++)); do
-      sleep 0.1
-    done
-    return 1
-  fi
-  command mv "$@"
-}
 
 # Enforce the older macOS file-and-command contract when exercising it on Linux.
 if [[ $platform == Linux && ${FIXTURE_MACOS_LOCK:-} == 1 ]]; then
@@ -74,7 +54,12 @@ platform_stat() {
     fields=$(stat -c '%u %g %a' "$1") || return
   fi
   case $1 in
-    "$owner_home" | "$owner_home"/* | "$prefix" | "$prefix"/*) uid=8100 ;;
+    "$owner_home")
+      uid=0
+      [[ ! -e $FIXTURE/owner-taken ]] || uid=8100
+      ;;
+    "$owner_home"/* | "$prefix" | "$prefix"/*) uid=8100 ;;
+    "$FIXTURE") uid=0 ;;
     "$FIXTURE"/*) uid=0 ;;
     *)
       printf '%s\n' "$fields"
@@ -112,6 +97,11 @@ install() {
   command install "${arguments[@]}"
 }
 
+chown() {
+  [[ $# -eq 2 && $1 == 8100:8100 && $2 == "$owner_home" ]] || return 2
+  touch "$FIXTURE/owner-taken"
+}
+
 sudo() {
   if [[ $1 == -n && $2 == -l ]]; then
     [[ $# == 4 && $3 == -U && $4 == testbrew ]] || return 2
@@ -123,6 +113,30 @@ sudo() {
   # The fixture account has no effective write permission when the owner bit is clear.
   if [[ ${!#} == "$prefix" && $(find "$prefix" -perm -0200 -print -quit) != "$prefix" ]]; then
     return 1
+  fi
+  if [[ ${!#} == "$admin_dir/.apply.XXXXXXXX" && -e $FIXTURE/interrupt-stage ]]; then
+    kill -TERM "$$"
+    return 1
+  fi
+  if [[ ${!#} == "$admin_dir/env.sh" && "$*" == *" /bin/mv -f "* &&
+    -e $FIXTURE/pause-publish && ! -e $FIXTURE/publish-ready ]]; then
+    local attempt
+    touch "$FIXTURE/publish-ready"
+    for ((attempt = 0; attempt < 100; attempt++)); do
+      sleep 0.1
+    done
+    return 1
+  fi
+  if [[ ${FIXTURE_RESTRICTIVE_UMASK:-} == 1 ]]; then
+    case "$*" in
+      *" /bin/mkdir "* | *" /usr/bin/install "* | *" /usr/bin/tee "*)
+        (
+          umask 077
+          "$@"
+        )
+        return
+        ;;
+    esac
   fi
   "$@"
 }

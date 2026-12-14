@@ -160,21 +160,16 @@ _homebrew_physical_directory() {
 }
 
 _homebrew_filter_path() {
-  local remaining=$1: prefix=$2 tools=${3:-} physical_prefix physical_tools='' directory
+  local remaining=$1: prefix=$2 physical_prefix directory
   local entry kept='' separator=''
   physical_prefix=$(_homebrew_physical_directory "$prefix" 2>/dev/null) || physical_prefix=''
-  if [[ -n $tools ]]; then
-    physical_tools=$(_homebrew_physical_directory "$tools" 2>/dev/null) || physical_tools=''
-  fi
   while [[ -n $remaining ]]; do
     entry=${remaining%%:*}
     remaining=${remaining#*:}
     [[ $entry != "$prefix" && $entry != "$prefix/"* ]] || continue
-    [[ -z $tools || ($entry != "$tools" && $entry != "$tools/"*) ]] || continue
     if [[ -n $entry && -d $entry ]] &&
       directory=$(_homebrew_physical_directory "$entry" 2>/dev/null); then
       [[ -z $physical_prefix || $directory != "$physical_prefix"* ]] || continue
-      [[ -z $physical_tools || $directory != "$physical_tools"* ]] || continue
     fi
     kept+="$separator$entry"
     separator=:
@@ -184,7 +179,7 @@ _homebrew_filter_path() {
 
 _homebrew_remove_paths() {
   local variable value
-  PATH=$(_homebrew_filter_path "${PATH:-}" "$@")
+  PATH=$(_homebrew_filter_path "${PATH:-}" "$1")
   for variable in INFOPATH MANPATH FPATH; do
     value=${!variable-}
     [[ -n $value ]] || continue
@@ -195,16 +190,19 @@ _homebrew_remove_paths() {
       unset "$variable"
     fi
   done
-  hash -r
+  [[ $- != *h* ]] || hash -r
 }
 
 _homebrew_managed_prefix() {
-  [[ -e "/etc/homebrew-shared" || -L "/etc/homebrew-shared" ]] || return 1
+  local prefix marker
   case ${OSTYPE:-} in
-    darwin*) printf '%s\n' "/opt/homebrew" ;;
-    linux*) printf '%s\n' "/home/linuxbrew/.linuxbrew" ;;
+    darwin*) prefix="/opt/homebrew" ;;
+    linux*) prefix="/home/linuxbrew/.linuxbrew" ;;
     *) return 1 ;;
   esac
+  marker="$prefix/etc/homebrew-shared"
+  [[ -e $marker || -L $marker ]] || return 1
+  printf '%s\n' "$prefix"
 }
 
 _homebrew_resolve_executable() {
@@ -413,11 +411,12 @@ _homebrew_shared_incomplete() {
 
 # Keep the managed prefix opt-in, including during an incomplete first install.
 _homebrew_shared_startup() {
-  local prefix tools="/etc/homebrew-shared/tools" ready=false
+  local prefix helper
   local inherited_mode=${HOMEBREW_SHARED_MODE:-}
   local personal_prefix=${HOMEBREW_PERSONAL_ACTIVE:-} candidate=''
   local -a personal_paths
   prefix=$(_homebrew_managed_prefix) || return 0
+  helper="$prefix/etc/homebrew-shared/env.sh"
 
   # A configured candidate does not opt a fresh managed shell into personal Brew.
   if [[ -z $inherited_mode && -z $personal_prefix ]]; then
@@ -432,27 +431,34 @@ _homebrew_shared_startup() {
   fi
 
   # shellcheck source=/dev/null
-  if [[ -r "/etc/homebrew-shared/env.sh" ]] && source "/etc/homebrew-shared/env.sh" &&
-    declare -F _homebrew_shared_clear >/dev/null; then
-    if [[ -x $prefix/bin/brew && -d $tools ]]; then
-      ready=true
-    fi
-    if [[ $ready == true && $inherited_mode == full ]] &&
-      _homebrew_shared_full_path "$prefix" "$tools"; then
+  if [[ -r $helper ]] && source "$helper" &&
+    declare -F _homebrew_shared_clear _homebrew_shared_restore >/dev/null; then
+    if [[ $inherited_mode == full || $inherited_mode == selected ]]; then
+      _homebrew_shared_restore "$prefix"
       return
     fi
-    if [[ $ready == true && ${HOMEBREW_SHARED_MODE:-} == selected ]]; then
-      _homebrew_shared_select "$prefix" "$tools" ''
-      return
-    fi
-    _homebrew_shared_clear "$prefix" "$tools"
+    _homebrew_shared_clear "$prefix"
   else
     homebrew-shared-path-prepend() { _homebrew_shared_incomplete; }
     homebrew-shared-path-remove() { return 0; }
     homebrew-shared-tool-list() { _homebrew_shared_incomplete; }
     homebrew-shared-tool-path-prepend() { _homebrew_shared_incomplete; }
     homebrew-shared-tool-path-remove() { _homebrew_shared_incomplete; }
-    _homebrew_remove_paths "$prefix" "$tools"
+    homebrew-shared-toolchain() { _homebrew_shared_incomplete; }
+    homebrew-shared-run() { _homebrew_shared_incomplete; }
+    if [[ ${HOMEBREW_SHARED_SAVED_MANPATH+x} ]]; then
+      export MANPATH="$HOMEBREW_SHARED_SAVED_MANPATH"
+    fi
+    _homebrew_remove_paths "$prefix"
+    if [[ -n ${HOMEBREW_SHARED_TOOLCHAIN:-} ]]; then
+      unset CC CXX
+      if [[ ${HOMEBREW_SHARED_SAVED_CC+x} ]]; then
+        export CC="$HOMEBREW_SHARED_SAVED_CC"
+      fi
+      if [[ ${HOMEBREW_SHARED_SAVED_CXX+x} ]]; then
+        export CXX="$HOMEBREW_SHARED_SAVED_CXX"
+      fi
+    fi
   fi
 
   if [[ ${HOMEBREW_PREFIX:-} == "$prefix" || ${HOMEBREW_PREFIX:-} -ef $prefix ]]; then
@@ -467,7 +473,9 @@ _homebrew_shared_startup() {
     export HOMEBREW_BREW_FILE="$HOMEBREW_PERSONAL_BREW_FILE"
   fi
   unset HOMEBREW_PERSONAL_BREW_FILE
-  unset HOMEBREW_SHARED_MODE HOMEBREW_SHARED_COMMANDS
+  unset HOMEBREW_SHARED_MODE HOMEBREW_SHARED_FORMULAE HOMEBREW_SHARED_TOOLCHAIN
+  unset HOMEBREW_SHARED_SAVED_CC HOMEBREW_SHARED_SAVED_CXX HOMEBREW_SHARED_SAVED_MANPATH
+  unset _homebrew_shared_paths
 
   if [[ -z $inherited_mode && -n $personal_prefix ]]; then
     if [[ ${1:-} != initialize ]]; then

@@ -7,7 +7,7 @@ platform_init() {
   owner=linuxbrew
   owner_home=/home/linuxbrew
   prefix=/home/linuxbrew/.linuxbrew
-  system_etc=/etc
+  owner_home_mode=0711
   bootstrap_bin=/opt/bootstrap/bin
   require_command getfacl
 }
@@ -84,10 +84,6 @@ platform_create_account() {
   useradd --user-group --no-create-home --home-dir "$owner_home" --shell /sbin/nologin "$owner"
 }
 
-platform_prepare_home() {
-  ensure_directory "$owner_home" "$owner_uid" 0711 "$owner_gid"
-}
-
 platform_preflight() {
   printf 'int main(void) { return 0; }\n' | as_owner /usr/bin/gcc -x c - -o /dev/null ||
     fail "System GCC cannot link as $owner. Repair the system C development tools and retry apply."
@@ -158,9 +154,11 @@ platform_acl() {
 }
 
 platform_lock() {
-  flock -n 9
-}
-
-platform_replace_link() {
-  mv -fT -- "$1" "$2"
+  local status=0
+  flock -n 9 || status=$?
+  case $status in
+    0) return 0 ;;
+    1) return 1 ;;
+    *) fail "Cannot lock $owner_home (exit $status). Check filesystem support for directory locks." ;;
+  esac
 }

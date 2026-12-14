@@ -10,18 +10,17 @@ repo="$fixture/checkout"
 target="$fixture/home"
 standard="$fixture/standard"
 personal="$fixture/personal"
-marker="$fixture/etc/homebrew-shared"
+marker="$standard/etc/homebrew-shared"
 tools="$fixture/tools"
 calls="$fixture/calls"
 stderr="$fixture/stderr"
-mkdir -p "$repo/setup/homebrew-shared" "$fixture/etc" "$tools" \
+mkdir -p "$repo/setup/homebrew-shared" "$tools" \
   "$standard/bin" "$personal/bin" "$target"
 cp -R "$setup/../brew" "$setup/../stow" "$repo/"
 cp "$setup/homebrew-shared/paths.sh" "$repo/setup/homebrew-shared/"
 cp "$setup/stow.sh" "$repo/setup/"
 # shellcheck disable=SC2016 # Expand the fixture variables when the copied setup runs.
-sed -e 's|/etc/homebrew-shared|"$TEST_MARKER"|g' \
-  -e 's|/home/linuxbrew/\.linuxbrew|"$TEST_STANDARD"|g' -e 's|/opt/homebrew|"$TEST_STANDARD"|g' \
+sed -e 's|/home/linuxbrew/\.linuxbrew|"$TEST_STANDARD"|g' -e 's|/opt/homebrew|"$TEST_STANDARD"|g' \
   -e 's/((EUID != 0))/true/' \
   "$setup/homebrew.sh" >"$repo/setup/homebrew.sh"
 stow=$(type -P stow)
@@ -61,7 +60,7 @@ chmod +x "$personal/bin/wrapped"
 
 run() {
   env -i HOME="$target" PATH="$tools:/usr/bin:/bin" TMPDIR="$fixture" \
-    TEST_MARKER="$marker" TEST_STANDARD="$standard" \
+    TEST_STANDARD="$standard" \
     TEST_CALLS="$calls" TEST_STOW="$stow" "$@" >"$fixture/stdout" 2>"$stderr"
 }
 reject() {

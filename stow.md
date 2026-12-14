@@ -182,11 +182,11 @@ The installer runs with sudo disabled. If the standard prefix needs preparation,
 administrator to make the personal installation directory writable by your account. Use a dedicated
 personal prefix. Setup rejects prefixes that put its writes in system command directories.
 
-On Linux, `/home/linuxbrew/.linuxbrew` can hold a personal installation. The presence of
-`/etc/homebrew-shared` reserves that prefix for shared use. On a managed Apple Silicon Mac, the
-reserved prefix is `/opt/homebrew`. To run personal setup on either host, leave shared mode with
-`homebrew-shared-path-remove` if active, then point setup at a separate, existing installation.
-Adjust the path to your own executable.
+The standard prefix is `/home/linuxbrew/.linuxbrew` on Linux and `/opt/homebrew` on Apple Silicon
+macOS. An `etc/homebrew-shared` directory inside that prefix reserves it for shared use. To run
+personal setup on either managed host, leave shared mode with `homebrew-shared-path-remove` if
+active, then point setup at a separate, existing installation. Adjust the path to your own
+executable.
 
 ```sh
 export HOMEBREW_BREW_FILE="$HOME/.linuxbrew/bin/brew"

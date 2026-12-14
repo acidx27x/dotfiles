@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# /etc/homebrew-shared/env.sh
+# $prefix/etc/homebrew-shared/env.sh
 # Source in Bash or Zsh to make the shared Homebrew tools available on demand.
 
 # Diagnostics include literal commands for the user to run.
@@ -22,23 +22,15 @@ _homebrew_shared_physical_path() {
 }
 
 _homebrew_shared_filter_path() {
-  local remaining=$1: result='' separator='' entry directory physical
-  shift
-  local physical_prefix physical_tools=''
-  physical_prefix=$(_homebrew_shared_physical_path "$1" 2>/dev/null) || physical_prefix=''
-  if (($# > 1)); then
-    physical_tools=$(_homebrew_shared_physical_path "$2" 2>/dev/null) || physical_tools=''
-  fi
+  local remaining=$1: prefix=$2 result='' separator='' entry physical physical_prefix
+  physical_prefix=$(_homebrew_shared_physical_path "$prefix" 2>/dev/null) || physical_prefix=''
   while [[ -n $remaining ]]; do
     entry=${remaining%%:*}
     remaining=${remaining#*:}
-    for directory in "$@"; do
-      [[ $entry != "$directory" && $entry != "$directory/"* ]] || continue 2
-    done
+    [[ $entry != "$prefix" && $entry != "$prefix/"* ]] || continue
     if [[ -n $entry && -d $entry ]] &&
       physical=$(_homebrew_shared_physical_path "$entry" 2>/dev/null); then
       [[ -z $physical_prefix || $physical != "$physical_prefix"* ]] || continue
-      [[ -z $physical_tools || $physical != "$physical_tools"* ]] || continue
     fi
     result+="$separator$entry"
     separator=:
@@ -61,10 +53,18 @@ _homebrew_shared_save_personal() {
   fi
 }
 
+# Keep shell-local compiler settings local, even while the selected drivers are exported.
+_homebrew_shared_exported() {
+  case $(typeset -p "$1") in
+    'declare -x '* | 'export '*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
 _homebrew_shared_clear() {
-  local prefix=$1 tools=$2
+  local prefix=$1
   if [[ ${PATH+x} ]]; then
-    PATH=$(_homebrew_shared_filter_path "$PATH" "$prefix" "$tools")
+    PATH=$(_homebrew_shared_filter_path "$PATH" "$prefix")
     export PATH
   fi
   if [[ ${FPATH+x} ]]; then
@@ -74,7 +74,11 @@ _homebrew_shared_clear() {
     INFOPATH=$(_homebrew_shared_filter_path "$INFOPATH" "$prefix")
     [[ -n $INFOPATH ]] || unset INFOPATH
   fi
-  if [[ ${MANPATH+x} ]]; then
+  if [[ ${HOMEBREW_SHARED_SAVED_MANPATH+x} ]]; then
+    export MANPATH="$HOMEBREW_SHARED_SAVED_MANPATH"
+    unset HOMEBREW_SHARED_SAVED_MANPATH
+  fi
+  if [[ -n ${MANPATH:-} ]]; then
     MANPATH=$(_homebrew_shared_filter_path "$MANPATH" "$prefix")
     [[ -n $MANPATH ]] || unset MANPATH
   fi
@@ -90,46 +94,141 @@ _homebrew_shared_clear() {
   if [[ -z ${HOMEBREW_BREW_FILE:-} && -n ${HOMEBREW_PERSONAL_BREW_FILE:-} ]]; then
     export HOMEBREW_BREW_FILE="$HOMEBREW_PERSONAL_BREW_FILE"
   fi
+  if [[ -n ${HOMEBREW_SHARED_TOOLCHAIN:-} ]]; then
+    unset CC CXX
+    if [[ ${HOMEBREW_SHARED_SAVED_CC+x} ]]; then
+      CC=$HOMEBREW_SHARED_SAVED_CC
+      if _homebrew_shared_exported HOMEBREW_SHARED_SAVED_CC; then export CC; fi
+    fi
+    if [[ ${HOMEBREW_SHARED_SAVED_CXX+x} ]]; then
+      CXX=$HOMEBREW_SHARED_SAVED_CXX
+      if _homebrew_shared_exported HOMEBREW_SHARED_SAVED_CXX; then export CXX; fi
+    fi
+  fi
+  unset HOMEBREW_SHARED_SAVED_CC HOMEBREW_SHARED_SAVED_CXX HOMEBREW_SHARED_TOOLCHAIN
   unset HOMEBREW_PERSONAL_BREW_FILE
-  unset HOMEBREW_SHARED_MODE HOMEBREW_SHARED_COMMANDS _homebrew_shared_paths
-  hash -r
+  unset HOMEBREW_SHARED_MODE HOMEBREW_SHARED_FORMULAE _homebrew_shared_paths
 }
 
 _homebrew_shared_available() {
   case $2 in
-    '' | . | .. | */* | *:*) return 1 ;;
+    '' | .* | *[!A-Za-z0-9@._+-]*) return 1 ;;
   esac
-  [[ -f $1/$2/$2 && -x $1/$2/$2 ]]
+  [[ -d $1/opt/$2/bin || -d $1/opt/$2/sbin ]]
 }
 
+# GCC installs versioned driver pairs. Ignore helpers such as gcc-ar-16.
+_homebrew_shared_gcc_major() (
+  local compiler major newest=0
+  if [[ -n ${ZSH_VERSION:-} ]]; then
+    emulate -L zsh
+    setopt NULL_GLOB
+  else
+    shopt -u failglob
+  fi
+  for compiler in "$1"/gcc-[0-9]*; do
+    major=${compiler##*/gcc-}
+    [[ $major != *[!0-9]* && -x $compiler && -x $1/g++-$major ]] || continue
+    if ((10#$major > newest)); then
+      newest=$major
+    fi
+  done
+  ((newest)) || return 1
+  printf '%s\n' "$newest"
+)
+
+# Validate the complete profile before changing the caller's environment.
 _homebrew_shared_select() {
-  local prefix=$1 tools=$2 requested=$3 removed=${4:-}
-  local remaining="$requested:${HOMEBREW_SHARED_COMMANDS:-}:" name paths='' names=''
+  local prefix=$1 profile=$2 requested=${3:-} removed=${4:-}
+  local remaining="$requested:${HOMEBREW_SHARED_FORMULAE:-}:" name directory paths='' names=''
+  local cc cxx major required tool
+  if [[ -n $profile ]]; then
+    directory="$prefix/opt/$profile/bin"
+    case $profile in
+      gcc)
+        if ! major=$(_homebrew_shared_gcc_major "$directory"); then
+          printf 'Shared gcc toolchain requires gcc-N and g++-N in %s.\n' "$directory" >&2
+          return 1
+        fi
+        cc="$directory/gcc-$major"
+        cxx="$directory/g++-$major"
+        required=binutils
+        ;;
+      llvm)
+        cc="$directory/clang"
+        cxx="$directory/clang++"
+        required=lld
+        ;;
+      *) return 1 ;;
+    esac
+    paths=$directory
+    if [[ $OSTYPE == linux* ]]; then
+      directory="$prefix/opt/$required/bin"
+      paths="$paths:$directory"
+      if [[ $required == binutils ]]; then
+        set -- "$directory/as" "$directory/ld"
+      else
+        set -- "$directory/ld.lld"
+      fi
+    else
+      set --
+    fi
+    for tool in "$cc" "$cxx" "$@"; do
+      if [[ ! -f $tool || ! -x $tool ]]; then
+        printf 'Shared %s toolchain requires %s. Ask the administrator to check the installation.\n' \
+          "$profile" "$tool" >&2
+        return 1
+      fi
+    done
+  fi
+
   while [[ -n $remaining ]]; do
     name=${remaining%%:*}
     remaining=${remaining#*:}
     [[ $name != "$removed" && :$names: != *:"$name":* ]] || continue
-    _homebrew_shared_available "$tools" "$name" || continue
-    paths="${paths:+$paths:}$tools/$name"
+    _homebrew_shared_available "$prefix" "$name" || continue
+    for directory in "$prefix/opt/$name/bin" "$prefix/opt/$name/sbin"; do
+      [[ -d $directory && :$paths: != *:"$directory":* ]] || continue
+      paths="${paths:+$paths:}$directory"
+    done
     names="${names:+$names:}$name"
   done
 
-  _homebrew_shared_clear "$prefix" "$tools"
-  if [[ -n $names ]]; then
-    _homebrew_shared_save_personal "$prefix"
-    unset HOMEBREW_BREW_FILE HOMEBREW_PREFIX
-    _homebrew_shared_paths=$paths
-    export PATH="$paths${PATH:+:$PATH}" HOMEBREW_SHARED_COMMANDS="$names"
-    export HOMEBREW_SHARED_MODE=selected
+  _homebrew_shared_clear "$prefix"
+  [[ -n $paths ]] || return 0
+  _homebrew_shared_save_personal "$prefix"
+  unset HOMEBREW_BREW_FILE HOMEBREW_PREFIX
+  if [[ -n $profile ]]; then
+    if [[ ${CC+x} ]]; then
+      HOMEBREW_SHARED_SAVED_CC=$CC
+      if _homebrew_shared_exported CC; then export HOMEBREW_SHARED_SAVED_CC; fi
+    fi
+    if [[ ${CXX+x} ]]; then
+      HOMEBREW_SHARED_SAVED_CXX=$CXX
+      if _homebrew_shared_exported CXX; then export HOMEBREW_SHARED_SAVED_CXX; fi
+    fi
+    export CC="$cc" CXX="$cxx" HOMEBREW_SHARED_TOOLCHAIN="$profile"
   fi
-  hash -r
+  _homebrew_shared_paths=$paths
+  export PATH="$paths${PATH:+:$PATH}" HOMEBREW_SHARED_FORMULAE="$names"
+  export HOMEBREW_SHARED_MODE=selected
 }
 
-_homebrew_shared_full_path() {
-  local prefix=$1 tools=$2 kept
+# A login shell or path helper may have reordered or replaced the inherited PATH.
+_homebrew_shared_restore() {
+  local prefix=$1 kept
+  if [[ ! -x $prefix/bin/brew ]]; then
+    _homebrew_shared_clear "$prefix"
+    return
+  fi
+  if [[ ${HOMEBREW_SHARED_MODE:-} == selected ]]; then
+    _homebrew_shared_select "$prefix" "${HOMEBREW_SHARED_TOOLCHAIN:-}" ||
+      _homebrew_shared_select "$prefix" ''
+    return
+  fi
   _homebrew_shared_save_personal "$prefix"
   export HOMEBREW_PREFIX="$prefix" HOMEBREW_BREW_FILE="$prefix/bin/brew"
-  kept=$(_homebrew_shared_filter_path "${PATH:-}" "$prefix" "$tools")
+  kept=$(_homebrew_shared_filter_path "${PATH:-}" "$prefix")
   _homebrew_shared_paths="$prefix/bin:$prefix/sbin"
   export PATH="$_homebrew_shared_paths${kept:+:$kept}"
   if [[ -n ${ZSH_VERSION:-} ]]; then
@@ -142,11 +241,37 @@ _homebrew_shared_full_path() {
     *:"$prefix/share/info":*) ;;
     *) export INFOPATH="$prefix/share/info:${INFOPATH:-}" ;;
   esac
-  hash -r
 }
 
+_homebrew_shared_list() (
+  local prefix=$1 directory name state tool
+  if [[ -n ${ZSH_VERSION:-} ]]; then
+    emulate -L zsh
+    setopt NULL_GLOB
+  else
+    shopt -u failglob
+  fi
+  for directory in "$prefix"/opt/*; do
+    name=${directory##*/}
+    _homebrew_shared_available "$prefix" "$name" || continue
+    state=available
+    if [[ ${HOMEBREW_SHARED_MODE:-} == selected &&
+      (:$PATH: == *:"$directory/bin":* || :$PATH: == *:"$directory/sbin":*) ]]; then
+      state=selected
+    elif [[ ${HOMEBREW_SHARED_MODE:-} == full ]]; then
+      for tool in "$directory"/bin/* "$directory"/sbin/*; do
+        if [[ -f $tool && -x $tool && $tool -ef $prefix/${tool#"$directory/"} ]]; then
+          state=full
+          break
+        fi
+      done
+    fi
+    printf '%s\t%s\t%s\n' "$name" "$directory" "$state"
+  done
+)
+
 _homebrew_shared_unknown_tool() {
-  printf "%s: Unknown shared tool '%s'. %s\n" "$1" "$2" \
+  printf "%s: Unknown shared formula '%s'. %s\n" "$1" "$2" \
     'Run `homebrew-shared-tool-list` to see available names.' >&2
   return 1
 }
@@ -161,20 +286,31 @@ _homebrew_shared_dispatch() {
     shell_name=zsh
   fi
 
-  local prefix tools="/etc/homebrew-shared/tools"
-  local action=$1 name directory state resolved requested='' init shellenv_code result
+  local prefix action=$1 name requested='' init result
+  local profile=${HOMEBREW_SHARED_TOOLCHAIN:-}
   shift
   case $action:$# in
     list:0 | full:0 | clear:0 | remove:1) ;;
-    add:*)
-      if (($# == 0)); then
-        printf 'Usage: %s COMMAND...\n' "$function_name" >&2
+    add:0)
+      printf 'Usage: %s FORMULA...\n' "$function_name" >&2
+      return 2
+      ;;
+    add:*) ;;
+    toolchain:*)
+      if [[ $# != 1 || ($1 != gcc && $1 != llvm) ]]; then
+        printf 'Usage: %s gcc|llvm\n' "$function_name" >&2
+        return 2
+      fi
+      ;;
+    run:*)
+      if [[ $# -lt 3 || ($1 != gcc && $1 != llvm) || $2 != -- ]]; then
+        printf 'Usage: %s gcc|llvm -- COMMAND [ARG...]\n' "$function_name" >&2
         return 2
       fi
       ;;
     *)
       if [[ $action == remove ]]; then
-        printf 'Usage: %s COMMAND\n' "$function_name" >&2
+        printf 'Usage: %s FORMULA\n' "$function_name" >&2
       else
         printf 'Usage: %s\n' "$function_name" >&2
       fi
@@ -191,14 +327,14 @@ _homebrew_shared_dispatch() {
       return 1
       ;;
   esac
-  if [[ $action != clear && (! -r "/etc/homebrew-shared/env.sh" ||
-    ! -x $prefix/bin/brew || ! -d $tools) ]]; then
+  if [[ $action != clear &&
+    (! -r $prefix/etc/homebrew-shared/env.sh || ! -x $prefix/bin/brew) ]]; then
     printf '%s: Shared Homebrew is incomplete at %s. %s\n' "$function_name" "$prefix" \
       'Ask the administrator to run `sudo ./setup/homebrew-shared/manage.sh apply`.' >&2
     return 1
   fi
 
-  if [[ $action == full || $action == add ]] &&
+  if [[ $action != clear && $action != list && $action != remove ]] &&
     [[ -n ${HOMEBREW_PERSONAL_ACTIVE:-} ||
       (-n ${HOMEBREW_PREFIX:-} && -n ${HOMEBREW_CELLAR:-} && -n ${HOMEBREW_REPOSITORY:-} &&
       ${HOMEBREW_SHARED_MODE:-} != full && $HOMEBREW_PREFIX != "$prefix" &&
@@ -209,43 +345,22 @@ _homebrew_shared_dispatch() {
   fi
 
   case $action in
-    list)
-      (
-        if [[ $shell_name == zsh ]]; then
-          unsetopt NOMATCH
-        else
-          shopt -u failglob
-        fi
-        for directory in "$tools"/*; do
-          name=${directory##*/}
-          _homebrew_shared_available "$tools" "$name" || continue
-          state=available
-          if [[ :${HOMEBREW_SHARED_COMMANDS:-}: == *:"$name":* ]]; then
-            state=selected
-          elif [[ ${HOMEBREW_SHARED_MODE:-} == full ]]; then
-            resolved=$(command -v -- "$name") || resolved=''
-            if [[ -n $resolved && $resolved -ef $directory/$name ]]; then
-              state=full
-            fi
-          fi
-          printf '%s\t%s\t%s\n' "$name" "$directory/$name" "$state"
-        done
-      )
-      ;;
+    list) _homebrew_shared_list "$prefix" ;;
+    toolchain | run) _homebrew_shared_select "$prefix" "$1" ;;
     add)
       for name in "$@"; do
-        if ! _homebrew_shared_available "$tools" "$name"; then
+        if ! _homebrew_shared_available "$prefix" "$name"; then
           _homebrew_shared_unknown_tool "$function_name" "$name"
           return
         fi
         requested="${requested:+$requested:}$name"
       done
-      _homebrew_shared_select "$prefix" "$tools" "$requested"
+      _homebrew_shared_select "$prefix" "$profile" "$requested"
       ;;
     remove)
       case $1 in
-        '' | . | .. | */* | *:*)
-          printf 'Usage: %s COMMAND\n' "$function_name" >&2
+        '' | .* | *[!A-Za-z0-9@._+-]*)
+          printf 'Usage: %s FORMULA\n' "$function_name" >&2
           return 2
           ;;
       esac
@@ -254,37 +369,35 @@ _homebrew_shared_dispatch() {
           "$function_name" >&2
         return 1
       fi
-      if ! _homebrew_shared_available "$tools" "$1" &&
-        [[ :${HOMEBREW_SHARED_COMMANDS:-}: != *:"$1":* ]]; then
+      if ! _homebrew_shared_available "$prefix" "$1" &&
+        [[ :${HOMEBREW_SHARED_FORMULAE:-}: != *:"$1":* ]]; then
         _homebrew_shared_unknown_tool "$function_name" "$1"
         return
       fi
       if [[ ${HOMEBREW_SHARED_MODE:-} == selected ]]; then
-        _homebrew_shared_select "$prefix" "$tools" '' "$1"
+        _homebrew_shared_select "$prefix" "$profile" '' "$1"
       fi
       ;;
-    clear)
-      _homebrew_shared_clear "$prefix" "$tools"
-      ;;
+    clear) _homebrew_shared_clear "$prefix" ;;
     full)
       if [[ ${HOMEBREW_SHARED_MODE:-} == full ]]; then
-        _homebrew_shared_full_path "$prefix" "$tools"
+        _homebrew_shared_restore "$prefix"
         return
       fi
-      # Query with the shared paths removed so shellenv emits the complete environment.
-      if init=$(
-        _homebrew_shared_clear "$prefix" "$tools" || exit
-        shellenv_code=$("$prefix/bin/brew" shellenv "$shell_name") || exit
-        eval "$shellenv_code" >/dev/null || exit
-        [[ ${HOMEBREW_PREFIX:-} == "$prefix" ]] || exit 1
-        printf 'export HOMEBREW_PREFIX=%q HOMEBREW_CELLAR=%q HOMEBREW_REPOSITORY=%q\n' \
-          "$HOMEBREW_PREFIX" "${HOMEBREW_CELLAR:-}" "${HOMEBREW_REPOSITORY:-}"
+      # Check shellenv before clearing a working selection. Brew emits nothing if already first.
+      if init=$(PATH=$(_homebrew_shared_filter_path "$PATH" "$prefix") \
+        "$prefix/bin/brew" shellenv "$shell_name") && (
+        unset HOMEBREW_PREFIX
+        eval "$init" >/dev/null && [[ ${HOMEBREW_PREFIX:-} == "$prefix" ]]
       ); then
-        _homebrew_shared_clear "$prefix" "$tools"
+        _homebrew_shared_clear "$prefix"
         _homebrew_shared_save_personal "$prefix"
+        if [[ -n ${MANPATH:-} ]]; then
+          export HOMEBREW_SHARED_SAVED_MANPATH="$MANPATH"
+        fi
         eval "$init"
-        export HOMEBREW_SHARED_MODE=full
-        _homebrew_shared_full_path "$prefix" "$tools"
+        export HOMEBREW_SHARED_MODE=full HOMEBREW_BREW_FILE="$prefix/bin/brew"
+        _homebrew_shared_paths="$prefix/bin:$prefix/sbin"
       else
         result=$?
         printf '%s: %s/bin/brew shellenv failed. %s\n' "$function_name" "$prefix" \
@@ -300,3 +413,9 @@ homebrew-shared-path-remove() { _homebrew_shared_dispatch clear "$@"; }
 homebrew-shared-tool-list() { _homebrew_shared_dispatch list "$@"; }
 homebrew-shared-tool-path-prepend() { _homebrew_shared_dispatch add "$@"; }
 homebrew-shared-tool-path-remove() { _homebrew_shared_dispatch remove "$@"; }
+homebrew-shared-toolchain() { _homebrew_shared_dispatch toolchain "$@"; }
+homebrew-shared-run() (
+  _homebrew_shared_dispatch run "$@" || exit
+  shift 2
+  "$@"
+)

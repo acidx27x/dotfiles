@@ -137,6 +137,7 @@ main() {
   local brewfile
   local command_name
   local dotfiles_root
+  local managed_marker
   local managed_prefix=""
   local needs_stow=true
   local platform architecture standard_prefix
@@ -163,7 +164,8 @@ main() {
   [[ ${HOME:-} == /* ]] || fail 'HOME must be absolute. Set HOME to your home directory and retry.'
   ((EUID != 0)) || fail 'Run setup/homebrew.sh from your regular user account.'
 
-  if [[ -e /etc/homebrew-shared || -L /etc/homebrew-shared ]]; then
+  managed_marker="$standard_prefix/etc/homebrew-shared"
+  if [[ -e $managed_marker || -L $managed_marker ]]; then
     managed_prefix=$standard_prefix
     # shellcheck disable=SC2016 # Literal command in the diagnostic.
     case ${HOMEBREW_SHARED_MODE:-} in

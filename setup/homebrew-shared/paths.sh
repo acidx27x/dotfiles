@@ -50,7 +50,7 @@ validate_write_paths() {
 validate_prefix_write_paths() {
   local prefix=$1
   validate_write_paths "$prefix" \
-    "$prefix"/{.git,bin,bin/brew,sbin,etc,etc/bash_completion.d} \
+    "$prefix"/{.git,bin,bin/brew,sbin,etc,etc/bash_completion.d,etc/homebrew-shared} \
     "$prefix"/{lib,lib/pkgconfig,libexec,include,opt} \
     "$prefix"/{share,share/aclocal,share/doc,share/info,share/locale,share/man} \
     "$prefix"/share/{man/man{1,2,3,4,5,6,7,8},zsh,zsh/site-functions} \

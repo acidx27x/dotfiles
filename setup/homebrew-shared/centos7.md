@@ -25,32 +25,31 @@ the same kernel and architecture as the shared host.
    versions and the package versions reported by the checks.
 4. After the first successful publication, move the bootstrap directory aside on the disposable
    guest if you supplied one. Repeat `apply` and `check`. In an ordinary developer shell, source
-   `/etc/homebrew-shared/env.sh` and run `homebrew-shared-tool-path-prepend git curl`. Verify that
-   `command -v git curl` shows the published links. Record `git --version` and `curl --version` from
-   that shell.
+   `/home/linuxbrew/.linuxbrew/etc/homebrew-shared/env.sh` and run
+   `homebrew-shared-tool-path-prepend git curl`. Verify that `command -v git curl` shows the
+   respective `opt/git/bin` and `opt/curl/bin` paths. Record `git --version` and `curl --version`.
 
 ## Build and debug a threaded program
 
 Copy [threads.c](tests/threads.c) to a developer-owned working directory. Run these commands from
-there as an ordinary user. Select the compiler major from `homebrew-shared-tool-list` and set
-`gcc_major` to that number.
+there as an ordinary user. Build the system baseline before selecting the shared assembler and
+linker. The GCC profile chooses the installed versioned driver pair.
 
 ```sh
-. /etc/homebrew-shared/env.sh
-homebrew-shared-tool-list
-gcc_major=16
-gcc_tool=gcc-$gcc_major
-cxx_tool=g++-$gcc_major
-homebrew-shared-tool-path-prepend "$gcc_tool" "$cxx_tool" gdb
-command -v "$gcc_tool" "$cxx_tool" gdb
-
+. /home/linuxbrew/.linuxbrew/etc/homebrew-shared/env.sh
+homebrew-shared-path-remove
 /usr/bin/gcc -g -O0 -pthread threads.c -o thread-system
-"$gcc_tool" -g -O0 -pthread threads.c -o thread-brew
-"$cxx_tool" -x c++ -g -O0 -pthread threads.c -o thread-brew-cxx
+
+homebrew-shared-tool-path-prepend gdb
+homebrew-shared-toolchain gcc
+command -v "$CC" "$CXX" as ld gdb
+"$CC" -g -O0 -pthread threads.c -o thread-brew
+"$CXX" -x c++ -g -O0 -pthread threads.c -o thread-brew-cxx
 ./thread-system && ./thread-brew && ./thread-brew-cxx
 ```
 
-Verify `command -v` shows the published links under `/etc/homebrew-shared/tools`. Record the ELF
+Verify the compilers, binutils and GDB resolve under `/home/linuxbrew/.linuxbrew/opt`. Using the
+system linker with brewed GCC can prevent it from loading GCC's LTO plugin. Record the ELF
 interpreters and the libc paths resolved by each inferior's own dynamic loader. The system binary
 should resolve libc under `/lib64`, and the Brew-linked binary should resolve libc inside
 `/home/linuxbrew/.linuxbrew`. Investigate a mismatch before running the debugger. Apply runtime
@@ -63,7 +62,7 @@ LD_TRACE_LOADED_OBJECTS=1 ./thread-system
 LD_TRACE_LOADED_OBJECTS=1 ./thread-brew
 ```
 
-Use the published GDB in both tests. At `checkpoint` all three threads should be live, with
+Use the shared GDB in both tests. At `checkpoint` all three threads should be live, with
 thread-local values `11`, `22`, and `33`. Record the actual library path from GDB's
 `Using host libthread_db library` message, if present. If GDB resolves values through its internal
 TLS support, record that and any thread library load errors separately.

@@ -5,6 +5,7 @@ prefix=${0%/bin/brew}
 if [[ $1 == shellenv ]]; then
   printf 'export HOMEBREW_PREFIX=%q HOMEBREW_CELLAR=%q HOMEBREW_REPOSITORY=%q\n' \
     "$prefix" "$prefix/Cellar" "$prefix/Homebrew"
+  printf 'export PATH=%q\n' "$prefix/bin:$prefix/sbin:$PATH"
   exit
 fi
 [[ $PWD == /usr && $USER == testbrew && $HOME == "${prefix%/*}/owner" ]]
@@ -67,6 +68,23 @@ CURL
     *) printf '#!/bin/sh\necho "%s %s"\n' "$name" "$version" >"$executable" ;;
   esac
   chmod 0755 "$executable"
+  case "$name" in
+    gcc)
+      ln -sfn gcc "$prefix/Cellar/$name/$version/bin/gcc-15"
+      ln -sfn gcc "$prefix/Cellar/$name/$version/bin/g++-15"
+      ;;
+    llvm)
+      local tool
+      for tool in clang clang++ clangd; do
+        ln -sfn llvm "$prefix/Cellar/$name/$version/bin/$tool"
+      done
+      ;;
+    lld) ln -sfn lld "$prefix/Cellar/$name/$version/bin/ld.lld" ;;
+    binutils)
+      ln -sfn binutils "$prefix/Cellar/$name/$version/bin/as"
+      ln -sfn binutils "$prefix/Cellar/$name/$version/bin/ld"
+      ;;
+  esac
   ln -sfn "../Cellar/$name/$version" "$prefix/opt/$name"
 }
 
@@ -85,7 +103,7 @@ case "$1" in
     manifest=${!#}
     manifest=${manifest#--file=}
     # A separate owner could not read the mode-0700 checkout.
-    [[ $manifest == "${prefix%/*}/etc/homebrew-shared/"* && -r $manifest ]]
+    [[ $manifest == "$prefix/etc/homebrew-shared/"* && -r $manifest ]]
     case "$2" in
       install | upgrade)
         [[ $2 == upgrade || $3 == --no-upgrade ]]

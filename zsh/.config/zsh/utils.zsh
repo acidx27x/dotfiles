@@ -1,6 +1,20 @@
 # ~/.config/zsh/utils.zsh
 # Reusable helpers for Zsh configuration.
 
+_homebrew_managed_prefix() {
+  emulate -L zsh
+
+  local prefix marker
+  case ${OSTYPE:-} in
+    darwin*) prefix="/opt/homebrew" ;;
+    linux*) prefix="/home/linuxbrew/.linuxbrew" ;;
+    *) return 1 ;;
+  esac
+  marker="$prefix/etc/homebrew-shared"
+  [[ -e $marker || -L $marker ]] || return 1
+  print -r -- "$prefix"
+}
+
 # Return success when every supplied command exists.
 has-cmd() {
   emulate -L zsh

@@ -1,7 +1,12 @@
 brew "hello"
 
+brew "binutils" if OS.linux?
+brew "cmake"
 brew "curl"
 brew "gcc"
 brew "gdb"
 brew "git"
+brew "lld" if OS.linux?
+brew "llvm"
+brew "ninja"
 brew "stow"

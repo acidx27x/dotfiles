@@ -9,22 +9,21 @@ fixture=$(mktemp -d "${TMPDIR:-/tmp}/shared brew shell.XXXXXX")
 trap 'rm -rf -- "$fixture"' EXIT
 fixture=$(cd -- "$fixture" && pwd -P)
 
-shared="$fixture/etc/homebrew-shared"
 prefix="$fixture/prefix"
+shared="$prefix/etc/homebrew-shared"
 personal="$fixture/personal"
 system="$fixture/system"
 home_dir="$fixture/home"
 rust="$fixture/rust"
 calls="$fixture/brew.calls"
-mkdir -p "$prefix/bin" "$prefix/sbin" "$prefix/opt/llvm/bin" "$prefix/opt/git/bin" \
-  "$prefix/opt/curl/bin" "$personal/bin" "$personal/sbin" "$personal/opt/llvm/bin" \
+mkdir -p "$prefix/bin" "$prefix/sbin" "$prefix/opt" "$personal/bin" "$personal/sbin" \
+  "$personal/opt/llvm/bin" \
   "$prefix/share/zsh/site-functions" "$prefix/share/info" "$system" "$rust/bin" \
   "$rust/cargo/bin" "$home_dir/.config/bash/conf.d" "$home_dir/.config/zsh/conf.d"
 
 relocate() {
   # Expand the fixture paths in the child shell, inside the module's path quotes.
-  sed -e 's|/etc/homebrew-shared|${TEST_SHARED}|g' \
-    -e 's|/opt/homebrew|${TEST_PREFIX}|g' \
+  sed -e 's|/opt/homebrew|${TEST_PREFIX}|g' \
     -e 's|/home/linuxbrew/\.linuxbrew|${TEST_PREFIX}|g' \
     -e 's|/opt/rust|${TEST_RUST}|g' "$1"
 }
@@ -38,16 +37,17 @@ for file in bash/.bash_profile zsh/.zprofile; do
     cat "$repo/$file"
   } >"$home_dir/${file#*/}"
 done
-for file in utils functions colors wsl; do
+for file in functions colors wsl; do
   cp "$repo/bash/.config/bash/$file.bash" "$home_dir/.config/bash/"
   cp "$repo/zsh/.config/zsh/$file.zsh" "$home_dir/.config/zsh/"
 done
+cp "$repo/bash/.config/bash/utils.bash" "$home_dir/.config/bash/"
 cp "$repo/zsh/.config/zsh/plugins.zsh" "$home_dir/.config/zsh/"
 cp "$repo/bash/.config/bash/conf.d/00-paths.bash" "$home_dir/.config/bash/conf.d/"
 cp "$repo/bash/.config/bash/conf.d/01-mise.bash" "$home_dir/.config/bash/conf.d/"
 cp "$repo/zsh/.config/zsh/conf.d/00-paths.zsh" "$home_dir/.config/zsh/conf.d/"
 cp "$repo/zsh/.config/zsh/conf.d/01-mise.zsh" "$home_dir/.config/zsh/conf.d/"
-for file in bash/env.bash bash/homebrew.bash zsh/env.zsh zsh/homebrew.zsh; do
+for file in bash/env.bash bash/homebrew.bash zsh/utils.zsh zsh/env.zsh zsh/homebrew.zsh; do
   relocate "$repo/${file%/*}/.config/$file" >"$home_dir/.config/$file"
 done
 
@@ -79,6 +79,7 @@ printf 'export HOMEBREW_PREFIX="%s" HOMEBREW_CELLAR="%s/Cellar" HOMEBREW_REPOSIT
   "$prefix" "$prefix" "$prefix"
 printf 'export PATH="%s/bin:%s/sbin:$PATH"\n' "$prefix" "$prefix"
 printf 'export INFOPATH="%s/share/info:${INFOPATH:-}"\n' "$prefix"
+printf '%s\n' '[ -z "${MANPATH-}" ] || export MANPATH=":${MANPATH#:}"'
 if [ "${2:-${SHELL##*/}}" = zsh ]; then
   printf 'fpath[1,0]="%s/share/zsh/site-functions"\nexport FPATH\n' "$prefix"
 fi
@@ -91,19 +92,34 @@ make_tool "$system/clangd" system
 make_tool "$personal/bin/cmake" personal
 make_tool "$personal/opt/llvm/bin/clangd" personal-clangd
 make_tool "$personal/opt/llvm/bin/llvm-probe" personal-llvm
-make_tool "$prefix/bin/cmake" shared
-make_tool "$prefix/bin/ninja" ninja
-make_tool "$prefix/bin/gcc-15" gcc
-make_tool "$prefix/bin/g++-15" g++
+for formula in cmake ninja gcc binutils llvm lld git curl; do
+  mkdir -p "$prefix/Cellar/$formula/1/bin"
+  ln -s "../Cellar/$formula/1" "$prefix/opt/$formula"
+done
+make_tool "$prefix/opt/cmake/bin/cmake" shared
+make_tool "$prefix/opt/ninja/bin/ninja" ninja
+make_tool "$prefix/opt/gcc/bin/gcc-15" gcc
+make_tool "$prefix/opt/gcc/bin/g++-15" g++
+make_tool "$prefix/opt/gcc/bin/gcc-9" gcc-old
+make_tool "$prefix/opt/gcc/bin/g++-9" g++-old
+make_tool "$prefix/opt/binutils/bin/as" brewed-as
+make_tool "$prefix/opt/binutils/bin/ld" brewed-ld
 make_tool "$prefix/opt/llvm/bin/clangd" clangd
+make_tool "$prefix/opt/llvm/bin/clang" clang
+make_tool "$prefix/opt/llvm/bin/clang++" clang++
+make_tool "$prefix/opt/lld/bin/ld.lld" lld
 make_tool "$prefix/opt/git/bin/git" brewed-git
 make_tool "$prefix/opt/curl/bin/curl" brewed-curl
+mkdir -p "$prefix/opt/git/sbin"
+make_tool "$prefix/opt/git/sbin/fixture-admin-tool" brewed-admin
+for pair in cmake:cmake ninja:ninja gcc:gcc-15 gcc:g++-15 git:git; do
+  ln -s "../Cellar/${pair%:*}/1/bin/${pair#*:}" "$prefix/bin/${pair#*:}"
+done
 make_tool "$system/git" system-git
 make_tool "$system/curl" system-curl
 make_tool "$rust/bin/rustc" rust
 make_tool "$rust/cargo/bin/cargo" cargo
 ln -s "$prefix/opt/llvm/bin" "$fixture/llvm-bin"
-ln -s "$prefix/opt/git/bin/git" "$prefix/bin/git"
 # On Linux, exercise a keg-only curl with no link in the global Brew bin directory.
 if [[ $OSTYPE == darwin* ]]; then
   ln -s "$prefix/opt/curl/bin/curl" "$prefix/bin/curl"
@@ -151,8 +167,9 @@ brew_state() {
     "${HOMEBREW_REPOSITORY-unset}" "${HOMEBREW_BREW_FILE-unset}" \
     "${HOMEBREW_PERSONAL_BREW_FILE-unset}" \
     "${HOMEBREW_PERSONAL_ACTIVE-unset}" "${HOMEBREW_PERSONAL_PATHS-unset}" \
-    "${HOMEBREW_SHARED_MODE-unset}" "${HOMEBREW_SHARED_COMMANDS-unset}" \
-    "${INFOPATH-unset}" "${FPATH-unset}"
+    "${HOMEBREW_SHARED_MODE-unset}" "${HOMEBREW_SHARED_FORMULAE-unset}" \
+    "${HOMEBREW_SHARED_TOOLCHAIN-unset}" "${CC-unset}" "${CXX-unset}" "${LDFLAGS-unset}" \
+    "${INFOPATH-unset}" "${FPATH-unset}" "${MANPATH-unset}"
   brew_git_curl_settings
 }
 
@@ -192,7 +209,7 @@ expect_failure() {
 
 expect_neutral() {
   case ":$PATH:" in
-    *:"$TEST_PREFIX/"* | *:"$TEST_SHARED/tools/"* | \
+    *:"$TEST_PREFIX/"* | \
     *:"$TEST_FIXTURE/brew-alias/bin:"* | *:"$TEST_FIXTURE/llvm-bin:"* | \
     *:"$TEST_FIXTURE/cmake-alias:"*)
       printf 'Shared directories in neutral PATH: %s\n' "$PATH" >&2
@@ -203,7 +220,8 @@ expect_neutral() {
   expect "${HOMEBREW_CELLAR:-}" ''
   expect "${HOMEBREW_REPOSITORY:-}" ''
   expect "${HOMEBREW_SHARED_MODE:-}" ''
-  expect "${HOMEBREW_SHARED_COMMANDS:-}" ''
+  expect "${HOMEBREW_SHARED_FORMULAE:-}" ''
+  expect "${HOMEBREW_SHARED_TOOLCHAIN:-}" ''
   expect "${HOMEBREW_PERSONAL_ACTIVE:-}" ''
   expect "${HOMEBREW_PERSONAL_PATHS:-}" ''
   expect "$(clangd)" system
@@ -249,7 +267,7 @@ PROBE
 cat >"$fixture/helper" <<'PROBE'
 set -eu
 . "$TEST_FIXTURE/assertions"
-tools="$TEST_SHARED/tools"
+opt="$TEST_PREFIX/opt"
 unrelated="$TEST_SYSTEM::$TEST_FIXTURE/other:/usr/bin:/bin:"
 export PATH="$TEST_PREFIX/bin:$TEST_FIXTURE/cmake-alias:$unrelated"
 original=$PATH
@@ -260,49 +278,53 @@ expect "${HOMEBREW_SHARED_MODE:-}" ''
 expect_failure 2 'Usage: homebrew-shared-tool-list' homebrew-shared-tool-list extra
 expect_failure 2 'Usage: homebrew-shared-path-prepend' homebrew-shared-path-prepend extra
 expect_failure 2 'Usage: homebrew-shared-path-remove' homebrew-shared-path-remove extra
-expect_failure 2 'Usage: homebrew-shared-tool-path-prepend COMMAND...' \
+expect_failure 2 'Usage: homebrew-shared-tool-path-prepend FORMULA...' \
   homebrew-shared-tool-path-prepend
-expect_failure 2 'Usage: homebrew-shared-tool-path-remove COMMAND' \
+expect_failure 2 'Usage: homebrew-shared-tool-path-remove FORMULA' \
   homebrew-shared-tool-path-remove
-expect_failure 2 'Usage: homebrew-shared-tool-path-remove COMMAND' \
+expect_failure 2 'Usage: homebrew-shared-tool-path-remove FORMULA' \
   homebrew-shared-tool-path-remove ../cmake
+expect_failure 2 'Usage: homebrew-shared-toolchain gcc|llvm' homebrew-shared-toolchain invalid
+expect_failure 2 'Usage: homebrew-shared-run gcc|llvm -- COMMAND [ARG...]' homebrew-shared-run gcc
+expect_failure 2 'Usage: homebrew-shared-run gcc|llvm -- COMMAND [ARG...]' \
+  homebrew-shared-run gcc /bin/true
 OSTYPE=unsupported-probe expect_failure 1 'available on Linux and Apple Silicon macOS' \
   homebrew-shared-path-prepend
-unknown="homebrew-shared-tool-path-prepend: Unknown shared tool 'clandg'."
+unknown="homebrew-shared-tool-path-prepend: Unknown shared formula 'missing'."
 unknown="$unknown Run \`homebrew-shared-tool-list\` to see available names."
-expect_failure 1 "$unknown" homebrew-shared-tool-path-prepend cmake ninja clandg clangd
-homebrew-shared-tool-path-prepend cmake ninja clangd cmake
-expect "$PATH" "$tools/cmake:$tools/ninja:$tools/clangd:$unrelated"
-expect "$(command -v cmake)" "$tools/cmake/cmake"
+expect_failure 1 "$unknown" homebrew-shared-tool-path-prepend cmake ninja missing llvm
+homebrew-shared-tool-path-prepend cmake ninja llvm cmake
+expect "$PATH" "$opt/cmake/bin:$opt/ninja/bin:$opt/llvm/bin:$unrelated"
+expect "$(command -v cmake)" "$opt/cmake/bin/cmake"
 expect "$(cmake)" shared
 expect "$(ninja)" ninja
 expect "$(clangd)" clangd
 expect "$(/bin/sh -c 'cmake')" shared
 expect "$HOMEBREW_SHARED_MODE" selected
-expect "$HOMEBREW_SHARED_COMMANDS" cmake:ninja:clangd
-unknown="homebrew-shared-tool-path-remove: Unknown shared tool 'clandg'."
+expect "$HOMEBREW_SHARED_FORMULAE" cmake:ninja:llvm
+unknown="homebrew-shared-tool-path-remove: Unknown shared formula 'missing'."
 unknown="$unknown Run \`homebrew-shared-tool-list\` to see available names."
-expect_failure 1 "$unknown" homebrew-shared-tool-path-remove clandg
+expect_failure 1 "$unknown" homebrew-shared-tool-path-remove missing
 listing=$(homebrew-shared-tool-list)
-for name in cmake ninja clangd; do
-  [[ $listing == *"$name"$'\t'"$tools/$name/$name"$'\tselected'* ]]
+for name in cmake ninja llvm; do
+  [[ $listing == *"$name"$'\t'"$opt/$name"$'\tselected'* ]]
 done
-for name in gcc-15 g++-15; do
-  [[ $listing == *"$name"$'\t'"$tools/$name/$name"$'\tavailable'* ]]
+for name in gcc curl; do
+  [[ $listing == *"$name"$'\t'"$opt/$name"$'\tavailable'* ]]
 done
-homebrew-shared-tool-path-prepend cmake ninja clangd
-expect "$PATH" "$tools/cmake:$tools/ninja:$tools/clangd:$unrelated"
+homebrew-shared-tool-path-prepend cmake ninja llvm
+expect "$PATH" "$opt/cmake/bin:$opt/ninja/bin:$opt/llvm/bin:$unrelated"
 
 # Simulate a login environment that inserts the shared bins and demotes a selected command.
-child_path="$TEST_PREFIX/bin:$TEST_PREFIX/sbin:$TEST_SYSTEM:$tools/cmake:$tools/ninja:/usr/bin:/bin"
+child_path="$TEST_PREFIX/bin:$TEST_PREFIX/sbin:$TEST_SYSTEM:$opt/cmake/bin:$opt/ninja/bin:/usr/bin:/bin"
 child_path="$TEST_FIXTURE/brew-alias/bin:$child_path"
 for flags in -lc -ic; do
   PATH=$child_path "$TEST_SHELL" "$flags" '
     . "$TEST_FIXTURE/assertions"
-    expect "$HOMEBREW_SHARED_COMMANDS" cmake:ninja:clangd
+    expect "$HOMEBREW_SHARED_FORMULAE" cmake:ninja:llvm
     expect "$(cmake)" shared
     expect "$(ninja)" ninja
-    expect "$(command -v clangd)" "$TEST_SHARED/tools/clangd/clangd"
+    expect "$(command -v clangd)" "$TEST_PREFIX/opt/llvm/bin/clangd"
     case ":$PATH:" in *:"$TEST_PREFIX/bin:"* | *:"$TEST_FIXTURE/brew-alias/bin:"*) exit 1 ;; esac
   '
 done
@@ -316,38 +338,41 @@ done
 cmake >/dev/null
 homebrew-shared-tool-path-remove cmake
 expect "$(cmake)" system
-expect "$PATH" "$tools/ninja:$tools/clangd:$unrelated"
+expect "$PATH" "$opt/ninja/bin:$opt/llvm/bin:$unrelated"
 "$TEST_SHELL" -lc '
   . "$TEST_FIXTURE/assertions"
-  expect "$(command -v ninja)" "$TEST_SHARED/tools/ninja/ninja"
-  case "$(command -v cmake)" in "$TEST_SHARED/"*) exit 1 ;; esac
+  expect "$(command -v ninja)" "$TEST_PREFIX/opt/ninja/bin/ninja"
+  case "$(command -v cmake)" in "$TEST_PREFIX/"*) exit 1 ;; esac
 '
 homebrew-shared-tool-path-remove cmake
-expect "$PATH" "$tools/ninja:$tools/clangd:$unrelated"
+expect "$PATH" "$opt/ninja/bin:$opt/llvm/bin:$unrelated"
 
 TEST_FAIL_SHELLENV=1 expect_failure 19 'fixture shellenv failed' homebrew-shared-path-prepend
 expect_contains "$(cat "$TEST_FIXTURE/failure.stderr")" 'Ask the administrator'
 export INFOPATH="$TEST_FIXTURE/info:/usr/share/info:"
+export MANPATH="$TEST_FIXTURE/man:/usr/share/man"
 if [[ -n ${ZSH_VERSION:-} ]]; then
   export FPATH="$TEST_FIXTURE/completions:$FPATH"
 fi
 original_info=$INFOPATH
 original_fpath=${FPATH:-}
+original_man=$MANPATH
 homebrew-shared-path-prepend
 expected_unset=$(printf '%s\n' unset unset unset unset)
 expect "$(brew_git_curl_settings)" "$expected_unset"
 expect_full
 listing=$(homebrew-shared-tool-list)
-expect_contains "$listing" "cmake"$'\t'"$tools/cmake/cmake"$'\tfull'
-expect_contains "$listing" "clangd"$'\t'"$tools/clangd/clangd"$'\tavailable'
+expect_contains "$listing" "cmake"$'\t'"$opt/cmake"$'\tfull'
+expect_contains "$listing" "llvm"$'\t'"$opt/llvm"$'\tavailable'
 expect "$INFOPATH" "$TEST_PREFIX/share/info:$original_info"
+expect "$MANPATH" ":$original_man"
 if [[ -n ${ZSH_VERSION:-} ]]; then
   expect "$FPATH" "$TEST_PREFIX/share/zsh/site-functions:$original_fpath"
 fi
-expect "${HOMEBREW_SHARED_COMMANDS:-}" ''
+expect "${HOMEBREW_SHARED_FORMULAE:-}" ''
 full=$PATH
 expect_failure 1 'Run `homebrew-shared-path-remove`' homebrew-shared-tool-path-remove cmake
-expect_failure 1 'Unknown shared tool' homebrew-shared-tool-path-prepend clangd clandg
+expect_failure 1 'Unknown shared formula' homebrew-shared-tool-path-prepend llvm missing
 homebrew-shared-path-prepend
 expect "$PATH" "$full"
 for flags in -lc -ic -c; do
@@ -386,15 +411,16 @@ expect_caller_git_curl_settings
 
 export PATH="$TEST_FIXTURE/llvm-bin:$TEST_PREFIX/opt/llvm/bin:$PATH"
 expect "$(command -v clangd)" "$TEST_FIXTURE/llvm-bin/clangd"
-homebrew-shared-tool-path-prepend clangd ninja
+homebrew-shared-tool-path-prepend llvm ninja
 expect "$(clangd)" clangd
 expect "${HOMEBREW_PREFIX:-}" ''
-expect "$PATH" "$tools/clangd:$tools/ninja:$unrelated"
+expect "$PATH" "$opt/llvm/bin:$opt/ninja/bin:$unrelated"
 expect "$INFOPATH" "$original_info"
 expect "${FPATH:-}" "$original_fpath"
+expect "$MANPATH" "$original_man"
 expect_caller_git_curl_settings
 homebrew-shared-tool-path-remove ninja
-homebrew-shared-tool-path-remove clangd
+homebrew-shared-tool-path-remove llvm
 expect "$PATH" "$unrelated"
 expect_neutral
 expect_caller_git_curl_settings
@@ -407,6 +433,153 @@ expect "$INFOPATH" "$original_info"
 expect "${FPATH:-}" "$original_fpath"
 expect_neutral
 expect_caller_git_curl_settings
+
+# Formula selection includes its executable directories without enabling the prefix.
+homebrew-shared-tool-path-prepend git curl
+expect "$PATH" "$opt/git/bin:$opt/git/sbin:$opt/curl/bin:$unrelated"
+expect "$(git)" brewed-git
+expect "$(curl)" brewed-curl
+expect "$(fixture-admin-tool)" brewed-admin
+homebrew-shared-path-remove
+expect "$PATH" "$unrelated"
+
+# Toolchain selection is inherited and can coexist with explicitly selected formulae.
+export CC='' LDFLAGS='caller flags'
+unset CXX
+homebrew-shared-tool-path-prepend cmake
+homebrew-shared-toolchain gcc
+expect "$HOMEBREW_SHARED_MODE" selected
+expect "$HOMEBREW_SHARED_TOOLCHAIN" gcc
+expect "$HOMEBREW_SHARED_FORMULAE" cmake
+expect "$CC" "$opt/gcc/bin/gcc-15"
+expect "$CXX" "$opt/gcc/bin/g++-15"
+expect "$LDFLAGS" 'caller flags'
+gcc_path="$opt/gcc/bin"
+llvm_path="$opt/llvm/bin"
+if [[ $OSTYPE == linux* ]]; then
+  gcc_path="$gcc_path:$opt/binutils/bin"
+  llvm_path="$llvm_path:$opt/lld/bin"
+  expect "$(ld)" brewed-ld
+  expect "$(as)" brewed-as
+fi
+expect "$PATH" "$gcc_path:$opt/cmake/bin:$unrelated"
+# Linux profiles require the companion tools. Apple compilers use the platform linker.
+(
+  mv "$opt/binutils/bin/as" "$opt/binutils/bin/as.saved"
+  mv "$opt/lld/bin/ld.lld" "$opt/lld/bin/ld.lld.saved"
+  trap 'mv "$opt/binutils/bin/as.saved" "$opt/binutils/bin/as"
+        mv "$opt/lld/bin/ld.lld.saved" "$opt/lld/bin/ld.lld"' EXIT
+  OSTYPE=linux-gnu
+  expect_failure 1 "$opt/binutils/bin/as" homebrew-shared-toolchain gcc
+  expect_failure 1 "$opt/lld/bin/ld.lld" homebrew-shared-run llvm -- /bin/true
+  OSTYPE=darwin
+  homebrew-shared-toolchain llvm
+  expect "$PATH" "$opt/llvm/bin:$opt/cmake/bin:$unrelated"
+  homebrew-shared-toolchain gcc
+  expect "$PATH" "$opt/gcc/bin:$opt/cmake/bin:$unrelated"
+)
+for flags in -lc -ic -c; do
+  "$TEST_SHELL" "$flags" '
+    . "$TEST_FIXTURE/assertions"
+    expect "$HOMEBREW_SHARED_TOOLCHAIN" gcc
+    expect "$HOMEBREW_SHARED_FORMULAE" cmake
+    expect "$CC" "$TEST_PREFIX/opt/gcc/bin/gcc-15"
+    expect "$CXX" "$TEST_PREFIX/opt/gcc/bin/g++-15"
+    expect "$(cmake)" shared
+    . "$TEST_SHARED/env.sh"
+    homebrew-shared-path-remove
+    expect "${CC-unset}" ""
+    expect "${CXX-unset}" unset
+  '
+done
+
+# In a child shell, discard a missing formula and toolchain without losing healthy choices.
+(
+  homebrew-shared-tool-path-prepend ninja
+  mv "$opt/ninja/bin" "$opt/ninja/bin.saved"
+  mv "$opt/gcc/bin" "$opt/gcc/bin.saved"
+  trap 'mv "$opt/gcc/bin.saved" "$opt/gcc/bin"; mv "$opt/ninja/bin.saved" "$opt/ninja/bin"' EXIT
+  expect_failure 1 'toolchain' homebrew-shared-toolchain gcc
+  "$TEST_SHELL" -ic '
+    . "$TEST_FIXTURE/assertions"
+    expect "${HOMEBREW_SHARED_TOOLCHAIN:-}" ""
+    expect "$HOMEBREW_SHARED_FORMULAE" cmake
+    expect "$(cmake)" shared
+    expect "${CC-unset}" ""
+    expect "${CXX-unset}" unset
+    case ":$PATH:" in
+      *:"$TEST_PREFIX/opt/gcc/bin":* | *:"$TEST_PREFIX/opt/binutils/bin":* | \
+      *:"$TEST_PREFIX/opt/ninja/bin":*) exit 1 ;;
+    esac
+  '
+)
+
+# Run can replace the toolchain for one command and forwards its arguments and status.
+before=$(brew_state)
+homebrew-shared-run llvm -- /bin/sh -eu -c '
+  test "$#" -eq 2
+  test "$1" = "argument with spaces"
+  test "$2" = "--"
+  test "$CC" = "$TEST_PREFIX/opt/llvm/bin/clang"
+  test "$CXX" = "$TEST_PREFIX/opt/llvm/bin/clang++"
+  test "$(cmake)" = shared
+' probe 'argument with spaces' --
+expect "$(brew_state)" "$before"
+expect_failure 23 'fixture command failed' homebrew-shared-run llvm -- /bin/sh -c \
+  'echo "fixture command failed" >&2; exit 23'
+homebrew-shared-toolchain llvm
+expect "$PATH" "$llvm_path:$opt/cmake/bin:$unrelated"
+expect "$CC" "$opt/llvm/bin/clang"
+expect "$CXX" "$opt/llvm/bin/clang++"
+expect "$LDFLAGS" 'caller flags'
+if [[ $OSTYPE == linux* ]]; then
+  expect "$(ld.lld)" lld
+fi
+homebrew-shared-path-prepend
+expect_full
+expect "${CC-unset}" ''
+expect "${CXX-unset}" unset
+before=$(brew_state)
+homebrew-shared-run gcc -- /bin/sh -eu -c '
+  test "$HOMEBREW_SHARED_MODE" = selected
+  test "$CC" = "$TEST_PREFIX/opt/gcc/bin/gcc-15"
+'
+expect "$(brew_state)" "$before"
+homebrew-shared-toolchain gcc
+homebrew-shared-path-remove
+expect_neutral
+expect "$PATH" "$unrelated"
+expect "${CC-unset}" ''
+expect "${CXX-unset}" unset
+expect "$LDFLAGS" 'caller flags'
+
+# A shell-local compiler setting must not become part of a child process's environment.
+(
+  unset CC CXX
+  CC='local compiler'
+  CXX='local compiler++'
+  export MANPATH=''
+  homebrew-shared-toolchain gcc
+  homebrew-shared-toolchain llvm
+  homebrew-shared-path-remove
+  expect "$CC" 'local compiler'
+  expect "$CXX" 'local compiler++'
+  expect "${MANPATH-unset}" ''
+  /bin/sh -c 'test -z "${CC+x}${CXX+x}"'
+)
+
+if [[ -n ${BASH_VERSION:-} ]]; then
+  # With hashing disabled, successful activation must still return success.
+  (
+    set +h
+    homebrew-shared-tool-path-prepend git
+    expect "$(git)" brewed-git
+    homebrew-shared-path-prepend
+    expect_full
+    homebrew-shared-path-remove
+    expect_neutral
+  )
+fi
 PROBE
 
 as_developer() {
@@ -440,25 +613,21 @@ for shell_bin in "$@"; do
   '
 done
 
-# Simulate the installer creating its marker and commands, then failing before publication.
-for name in cmake ninja gcc-15 g++-15; do
-  mkdir -p "$shared/tools/$name"
-  ln -s "$prefix/bin/$name" "$shared/tools/$name/$name"
-done
-mkdir -p "$shared/tools/clangd"
-ln -s "$prefix/opt/llvm/bin/clangd" "$shared/tools/clangd/clangd"
-ln -s "$shared/tools/cmake" "$fixture/cmake-alias"
+# Simulate the installer creating its marker, then failing before publication.
+mkdir -p "$shared"
+ln -s "$prefix/opt/cmake/bin" "$fixture/cmake-alias"
 : >"$calls"
 
 # Include a symlinked ancestor and a symlink to a formula's bin directory.
 aliased_path="$fixture/brew-alias/bin:$fixture/llvm-bin:$fixture/cmake-alias"
 aliased_path="$aliased_path:$fixture/system-alias:/usr/bin:/bin"
 for shell_bin in "$@"; do
-  quiet_startup PATH="$prefix/bin:$prefix/sbin:$shared/tools/cmake:$system:/usr/bin:/bin" \
+  quiet_startup PATH="$prefix/bin:$prefix/sbin:$prefix/opt/cmake/bin:$system:/usr/bin:/bin" \
     HOMEBREW_PREFIX="$prefix" HOMEBREW_CELLAR="$prefix/Cellar" HOMEBREW_REPOSITORY="$prefix" \
     HOMEBREW_BREW_FILE="$prefix/bin/brew" HOMEBREW_SHARED_MODE=full \
     HOMEBREW_GIT_PATH="$prefix/opt/git/bin/git" HOMEBREW_FORCE_BREWED_GIT=0 \
     HOMEBREW_CURL_PATH="$prefix/opt/curl/bin/curl" HOMEBREW_FORCE_BREWED_CURL= \
+    MANPATH=":$fixture/man" HOMEBREW_SHARED_SAVED_MANPATH="$fixture/man" \
     INFOPATH="$prefix/share/info:$fixture/info:" \
     FPATH="$prefix/share/zsh/site-functions:$fixture/completions" "$shell_bin" -lc '
     . "$TEST_FIXTURE/assertions"
@@ -467,6 +636,8 @@ for shell_bin in "$@"; do
     expect "${HOMEBREW_BREW_FILE:-}" ""
     expect "$INFOPATH" "$TEST_FIXTURE/info:"
     expect "$FPATH" "$TEST_FIXTURE/completions"
+    expect "$MANPATH" "$TEST_FIXTURE/man"
+    expect "${HOMEBREW_SHARED_SAVED_MANPATH-unset}" unset
     expect "$(cmake)" system
     PATH="$TEST_PREFIX/bin:$PATH" HOMEBREW_PREFIX="$TEST_PREFIX" "$TEST_SHELL" -ic '\''
       . "$TEST_FIXTURE/assertions"
@@ -478,6 +649,14 @@ for shell_bin in "$@"; do
     . "$TEST_FIXTURE/assertions"
     expect_neutral
     expect "$(cmake)" system
+  '
+  quiet_startup PATH="$prefix/opt/gcc/bin:$system:/usr/bin:/bin" \
+    HOMEBREW_SHARED_MODE=selected HOMEBREW_SHARED_TOOLCHAIN=gcc HOMEBREW_SHARED_SAVED_CC= \
+    CC="$prefix/opt/gcc/bin/gcc-15" CXX="$prefix/opt/gcc/bin/g++-15" "$shell_bin" -ic '
+    . "$TEST_FIXTURE/assertions"
+    expect_neutral
+    expect "${CC-unset}" ""
+    expect "${CXX-unset}" unset
   '
   if [[ ${shell_bin##*/} == zsh* ]]; then
     quiet_startup PATH="$aliased_path" HOMEBREW_PREFIX="$prefix" "$shell_bin" -c '
@@ -491,6 +670,8 @@ for shell_bin in "$@"; do
     expect_failure 1 "$recovery" homebrew-shared-path-prepend
     expect_failure 1 "$recovery" homebrew-shared-tool-path-prepend cmake
     expect_failure 1 "$recovery" homebrew-shared-tool-list
+    expect_failure 1 "$recovery" homebrew-shared-toolchain gcc
+    expect_failure 1 "$recovery" homebrew-shared-run llvm -- /bin/true
   '
 done
 [[ ! -s $calls ]]
@@ -575,6 +756,7 @@ for shell_bin in "$@"; do
     expect "$(clangd)" personal-clangd
     expect_failure 1 "Run \`homebrew-path-remove\`" homebrew-shared-path-prepend
     expect_failure 1 "Run \`homebrew-path-remove\`" homebrew-shared-tool-path-prepend cmake
+    expect_failure 1 "Run \`homebrew-path-remove\`" homebrew-shared-toolchain gcc
     homebrew-path-remove
     expect "$(cmake)" system
     homebrew-shared-path-prepend
@@ -594,7 +776,7 @@ for shell_bin in "$@"; do
     '\''
     homebrew-shared-tool-list >/dev/null
     homebrew-shared-tool-path-prepend cmake
-    expect "$(command -v cmake)" "$TEST_SHARED/tools/cmake/cmake"
+    expect "$(command -v cmake)" "$TEST_PREFIX/opt/cmake/bin/cmake"
     expect "${HOMEBREW_BREW_FILE:-}" ""
     expect_failure 1 "Run \`homebrew-shared-path-remove\`" homebrew-path-prepend
     homebrew-shared-tool-path-remove cmake
@@ -622,7 +804,7 @@ for shell_bin in "$@"; do
       expect_neutral
     '\'' 2>|"$TEST_FIXTURE/formula.stderr" || exit
     formula_warning=$(cat "$TEST_FIXTURE/formula.stderr")
-    expect_contains "$formula_warning" "$formula_bin resolves to $TEST_PREFIX/opt/llvm/bin"
+    expect_contains "$formula_warning" "$formula_bin resolves to $TEST_PREFIX/Cellar/llvm/1/bin"
     expect_contains "$formula_warning" "Repair the personal formula"
     expect_contains "$formula_warning" "\`homebrew-tool-path-prepend llvm\`"
     unlink "$formula_bin" || exit
@@ -797,7 +979,7 @@ export PATH="$PATH:$TEST_FIXTURE/local-appended"
 if [[ -n ${TEST_DROP_SHARED_TAIL:-} ]]; then
   case $HOMEBREW_SHARED_MODE in
     full) removed_dir="$TEST_PREFIX/sbin" ;;
-    selected) removed_dir="$TEST_SHARED/tools/clangd" ;;
+    selected) removed_dir="$TEST_PREFIX/opt/llvm/bin" ;;
   esac
   PATH=${PATH/":$removed_dir:"/:}
 fi
@@ -859,7 +1041,7 @@ for shell_bin in "$@"; do
     set -e
     . "$TEST_FIXTURE/assertions"
     expect "$(ninja)" tracked-shim
-    homebrew-shared-tool-path-prepend cmake ninja clangd
+    homebrew-shared-tool-path-prepend cmake ninja llvm
     for mode in selected full; do
       if [[ $mode == full ]]; then
         homebrew-shared-path-prepend

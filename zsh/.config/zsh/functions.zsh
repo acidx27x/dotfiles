@@ -60,10 +60,12 @@ functions-help() {
     homebrew-path-prepend 'Activate personal Homebrew.' \
     homebrew-path-remove 'Remove personal Homebrew from PATH.' \
     homebrew-shared-path-prepend 'Activate full shared Homebrew.' \
-    homebrew-shared-path-remove 'Clear shared Homebrew and its selected tools.' \
-    homebrew-shared-tool-list 'List shared commands and show their activation state.' \
-    homebrew-shared-tool-path-prepend 'Select individual shared commands.' \
-    homebrew-shared-tool-path-remove 'Remove one shared command selection.' \
+    homebrew-shared-path-remove 'Clear shared Homebrew and its selections.' \
+    homebrew-shared-run 'Run a command with the shared GCC or LLVM toolchain.' \
+    homebrew-shared-tool-list 'List shared formulae and show their activation state.' \
+    homebrew-shared-tool-path-prepend 'Select shared Homebrew formulae.' \
+    homebrew-shared-tool-path-remove 'Remove one shared formula selection.' \
+    homebrew-shared-toolchain 'Activate the shared GCC or LLVM toolchain.' \
     homebrew-tool-path-prepend 'Prepend personal Homebrew formula bin directories to PATH.' \
     karing-proxy-enable 'Enable the native Karing HTTP, HTTPS, and SOCKS proxy.' \
     l 'List entries with eza in long form.' \

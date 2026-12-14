@@ -7,7 +7,7 @@ platform_init() {
   owner=macbrew
   owner_home=/Users/macbrew
   prefix=/opt/homebrew
-  system_etc=/private/etc
+  owner_home_mode=0700
   owner_path=/usr/bin:/bin:/usr/sbin:/sbin
   owner_curl=/usr/bin/curl
 }
@@ -18,10 +18,10 @@ platform_prerequisites() {
   xcode-select --print-path ||
     fail "No Xcode developer tools are selected. Run 'xcode-select --install' or select an installed Xcode."
   command -v lockf >/dev/null || require_command /usr/bin/perl
-  if [[ -f "$system_etc/paths.d/homebrew" ]] &&
-    grep -Fxq "$prefix/bin" "$system_etc/paths.d/homebrew"; then
+  if [[ -f /etc/paths.d/homebrew ]] &&
+    grep -Fxq "$prefix/bin" /etc/paths.d/homebrew; then
     printf 'homebrew-shared: Warning: %s may add shared Homebrew to login PATH. %s\n' \
-      "$system_etc/paths.d/homebrew" \
+      /etc/paths.d/homebrew \
       'Provisioning can continue. Ask the administrator to review that file before enabling shared access.' >&2
   fi
   printf '%s\n' 'Apply will test the selected developer tools as macbrew.'
@@ -60,10 +60,6 @@ platform_create_account() {
     dscl . -delete "$record"
     fail "Cannot create account $owner. Resolve the Directory Services error and retry apply."
   fi
-}
-
-platform_prepare_home() {
-  ensure_directory "$owner_home" "$owner_uid" 0700 "$owner_gid"
 }
 
 platform_preflight() {
@@ -114,7 +110,7 @@ platform_lock() {
     status=0
     # shellcheck disable=SC2016
     /usr/bin/perl -T -MFcntl=:flock -MErrno=EWOULDBLOCK -e '
-      open my $lock, ">&=", 9 or die "Cannot open the lock descriptor: $!\n";
+      open my $lock, "<&=", 9 or die "Cannot open the lock descriptor: $!\n";
       exit 0 if flock($lock, LOCK_EX | LOCK_NB);
       exit 75 if $! == EWOULDBLOCK;
       die "Cannot lock the descriptor: $!\n";
@@ -127,8 +123,4 @@ platform_lock() {
       fail "Cannot acquire the shared Homebrew apply lock (exit $status). Repair lockf or system Perl and retry apply."
       ;;
   esac
-}
-
-platform_replace_link() {
-  mv -fh -- "$1" "$2"
 }

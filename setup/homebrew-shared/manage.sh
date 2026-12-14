@@ -47,8 +47,8 @@ check_file() {
   local path="$1" fields mode
   [[ -f "$path" && ! -L "$path" ]] ||
     fail "$path is missing or is not a regular file. Resolve the path and rerun apply."
-  check_mode "$path" 0
-  platform_acl "$path" no 0 '' r
+  check_mode "$path" "$owner_uid" "$trusted_gid"
+  platform_acl "$path" no "$owner_uid" "$trusted_gid" r
   fields="$(platform_stat "$path")"
   mode="${fields##* }"
   (((8#$mode & 0004) == 0004)) ||
@@ -59,14 +59,14 @@ exists() {
   [[ -e "$1" || -L "$1" ]]
 }
 
+# Even a dangling system link could expose Brew once the prefix has been populated.
 validate_global_paths() {
   local path destination
-  for path in "$global_bin" "$global_bin/brew" "$system_etc/paths.d" "$system_etc/paths.d/homebrew"; do
+  for path in "$1" "$1/brew" "$2" "$2/homebrew"; do
     destination="$(resolve_destination "$path")" ||
       fail "Cannot resolve $path. Ask the administrator to repair the link and retry."
     case "$destination" in
-      "$prefix" | "$prefix/"* | "$owner_home" | "$owner_home/"* | \
-        "$admin_dir" | "$admin_dir/"* | "$system_etc/.homebrew-shared.lock")
+      "$prefix" | "$prefix/"* | "$owner_home" | "$owner_home/"*)
         fail "$path points to $destination in managed Homebrew." \
           'Ask the administrator to resolve this link before running apply again.'
         ;;
@@ -99,14 +99,12 @@ check_tree() {
   platform_acl "$path" yes "$uid" "$gid"
 }
 
-validate_admin_parent() {
+validate_parents() {
   check_directory / 0
-  if [[ "$platform" == Darwin ]]; then
-    [[ -L /etc && /etc -ef "$system_etc" ]] ||
-      fail 'Unexpected macOS /etc location. Restore the system link to /private/etc and retry.'
-    check_directory /private 0
+  if exists /opt; then
+    check_directory /opt 0
   fi
-  check_directory "$system_etc" 0
+  check_directory "${owner_home%/*}" 0
 }
 
 check_owner_sudo() {
@@ -127,7 +125,7 @@ check_owner_sudo() {
 }
 
 validate_state() {
-  local entry groups child
+  local entry fields groups
   owner_uid=''
   owner_gid=''
   trusted_gid=''
@@ -148,19 +146,23 @@ validate_state() {
     [[ "$platform" != Linux ]] || trusted_gid="$owner_gid"
   fi
 
-  if exists /opt; then
-    check_directory /opt 0
-  fi
-  if [[ "$platform" == Linux ]]; then
-    check_directory /home 0
-  else
-    check_directory /Users 0
-  fi
-
+  home_pending=no
   if exists "$owner_home"; then
-    [[ -n "$owner_uid" ]] ||
+    fields="$(platform_stat "$owner_home")"
+    if [[ "${fields%% *}" == 0 ]]; then
+      check_directory "$owner_home" 0 '' ''
+      if [[ $action == plan && ! -r $owner_home ]]; then
+        printf 'Would verify the root-owned home %s is empty before assigning it.\n' "$owner_home"
+      else
+        entry="$(find "$owner_home" -mindepth 1 -print -quit)" ||
+          fail "Cannot inspect $owner_home. Check its permissions and retry."
+        [[ -z "$entry" ]] ||
+          fail "Root-owned home $owner_home is not empty. Review its contents before apply."
+      fi
+      home_pending=yes
+    elif [[ -z "$owner_uid" ]]; then
       fail "Existing home $owner_home has no dedicated account. Review its ownership before apply."
-    if [[ "$platform" == Linux ]]; then
+    elif [[ "$platform" == Linux ]]; then
       check_directory "$owner_home" "$owner_uid" "$trusted_gid"
       validate_write_paths "$owner_home" "$owner_home/.cache/Homebrew" "$owner_home/.cache/Homebrew/.cleaned"
     else
@@ -177,26 +179,16 @@ validate_state() {
     check_tree "$prefix" "$owner_uid" "$trusted_gid"
   fi
 
+  if exists "$prefix/etc"; then
+    check_directory "$prefix/etc" "$owner_uid" "$trusted_gid"
+  fi
   if exists "$admin_dir"; then
-    check_directory "$admin_dir" 0 '' rx
+    check_directory "$admin_dir" "$owner_uid" "$trusted_gid" rx
     for entry in Brewfile env.sh .bootstrap-complete .bootstrap-tools-ready; do
       if exists "$admin_dir/$entry"; then
         check_file "$admin_dir/$entry"
       fi
     done
-    if exists "$tools_dir"; then
-      check_directory "$tools_dir" 0 '' rx
-      check_tree "$tools_dir" 0
-      for entry in "$tools_dir"/* "$tools_dir"/.[!.]* "$tools_dir"/..?*; do
-        exists "$entry" || continue
-        check_directory "$entry" 0 '' rx
-        for child in "$entry"/* "$entry"/.[!.]* "$entry"/..?*; do
-          exists "$child" || continue
-          [[ "$child" == "$entry/${entry##*/}" && -L "$child" ]] ||
-            fail "Unexpected entry $child in the command directory. Move it aside and rerun apply."
-        done
-      done
-    fi
   fi
 }
 
@@ -276,132 +268,84 @@ validate_executable() {
   platform_acl "$directory" no "$uid" "$gid" r
 }
 
-record_tool() {
-  local target="$1" smoke="${2:-yes}" name="${1##*/}"
-  [[ " ${tool_names[*]-} " != *" $name "* ]] || return 0
-  validate_executable "$target"
-  tool_names+=("$name")
-  tool_targets+=("$target")
-  tool_smoke+=("$smoke")
+smoke_tool() {
+  local tool="$1" version
+  validate_executable "$tool"
+  version="$(as_owner "$tool" --version)" ||
+    fail "$tool failed its version check. Repair the formula and rerun apply."
+  printf '%s: %s\n' "${tool##*/}" "${version%%$'\n'*}"
 }
 
-collect_tools() {
-  local manifest="$1" entries formula tool suffix found index formula_prefix name
-  local -a additional=()
-  tool_names=()
-  tool_targets=()
-  tool_smoke=()
+verify_tools() {
+  local manifest="$1" entries formula tool suffix found formula_prefix
   entries="$(brew_owner bundle list --brews --file="$manifest")" ||
     fail "Cannot list the formulae in $manifest. Correct the checkout Brewfile and rerun apply."
   while IFS= read -r formula; do
     formula="${formula#homebrew/core/}"
     case "$formula" in
       gcc)
-        found=false
+        found=no
         for tool in "$prefix/opt/gcc/bin"/gcc-[0-9]*; do
           exists "$tool" || continue
           suffix="${tool##*-}"
           [[ "$suffix" != *[!0-9]* ]] || continue
-          record_tool "$tool"
-          record_tool "$prefix/opt/gcc/bin/g++-$suffix"
-          found=true
+          smoke_tool "$tool"
+          smoke_tool "$prefix/opt/gcc/bin/g++-$suffix"
+          found=yes
         done
-        "$found" ||
+        [[ "$found" == yes ]] ||
           fail "Versioned GCC executables are missing under $prefix/opt/gcc. Repair GCC and rerun apply."
-        for tool in gcc g++; do
-          if exists "$prefix/opt/gcc/bin/$tool"; then
-            record_tool "$prefix/opt/gcc/bin/$tool"
-          fi
-        done
         ;;
       llvm)
         for tool in clang clang++ clangd; do
-          record_tool "$prefix/opt/llvm/bin/$tool"
+          smoke_tool "$prefix/opt/llvm/bin/$tool"
         done
         ;;
-      cmake | ninja | stow | gdb) record_tool "$prefix/opt/$formula/bin/$formula" ;;
+      binutils)
+        smoke_tool "$prefix/opt/binutils/bin/as"
+        smoke_tool "$prefix/opt/binutils/bin/ld"
+        ;;
+      lld) smoke_tool "$prefix/opt/lld/bin/ld.lld" ;;
+      cmake | ninja | stow | gdb) smoke_tool "$prefix/opt/$formula/bin/$formula" ;;
       '') ;;
-      *) additional+=("$formula") ;;
+      *)
+        formula_prefix="$prefix/opt/${formula##*/}"
+        if [[ ! -d "$formula_prefix" ]]; then
+          formula_prefix="$(brew_owner --prefix --installed "$formula")" ||
+            fail "Cannot locate installed formula $formula. Repair its installation and rerun apply."
+        fi
+        [[ "$formula_prefix" == "$prefix/opt/"* ]] ||
+          fail "$formula reports installation at $formula_prefix. Restore it under $prefix/opt and rerun apply."
+        validate_write_paths "$prefix" "$formula_prefix" "$formula_prefix/bin" "$formula_prefix/sbin"
+        for tool in "$formula_prefix"/bin/* "$formula_prefix"/sbin/*; do
+          [[ -f "$tool" && -x "$tool" ]] || continue
+          validate_executable "$tool"
+        done
+        ;;
     esac
   done <<<"$entries"
-
-  # Keep the starter commands on collisions, then take the first formula in manifest order.
-  for ((index = 0; index < ${#additional[@]}; index++)); do
-    formula="${additional[$index]}"
-    formula_prefix="$prefix/opt/${formula##*/}"
-    if [[ ! -d "$formula_prefix" ]]; then
-      formula_prefix="$(brew_owner --prefix --installed "$formula")" ||
-        fail "Cannot locate installed formula $formula. Repair its installation and rerun apply."
-    fi
-    [[ "$formula_prefix" == "$prefix/opt/"* ]] ||
-      fail "$formula reports installation at $formula_prefix. Restore it under $prefix/opt and rerun apply."
-    for tool in "$formula_prefix"/bin/* "$formula_prefix"/sbin/*; do
-      [[ -f "$tool" && -x "$tool" ]] || continue
-      name="${tool##*/}"
-      [[ "$name" != *[!A-Za-z0-9._+-]* ]] || continue
-      record_tool "$tool" no
-    done
-  done
-}
-
-verify_tools() {
-  local directory="$1" index name link version entry
-  for ((index = 0; index < ${#tool_names[@]}; index++)); do
-    name="${tool_names[$index]}"
-    link="$directory/$name/$name"
-    [[ -L "$link" && "$(readlink "$link")" == "${tool_targets[$index]}" ]] ||
-      fail "Incorrect executable link at $link. Rerun apply to rebuild the published links."
-    if [[ "${tool_smoke[$index]}" == yes ]]; then
-      version="$(as_owner "$link" --version)" ||
-        fail "$link failed its version check. Repair the formula and rerun apply."
-      printf '%s: %s\n' "$name" "${version%%$'\n'*}"
-    fi
-  done
-  for entry in "$directory"/* "$directory"/.[!.]* "$directory"/..?*; do
-    exists "$entry" || continue
-    name="${entry##*/}"
-    [[ " ${tool_names[*]-} " == *" $name "* ]] ||
-      fail "Unexpected tool directory $entry. Rerun apply to rebuild the published links."
-  done
 }
 
 publish() {
-  local index name entry
-  ensure_directory "$tools_dir" 0 0755
-  for ((index = 0; index < ${#tool_names[@]}; index++)); do
-    name="${tool_names[$index]}"
-    ensure_directory "$tools_dir/$name" 0 0755
-    platform_replace_link "$stage/tools/$name/$name" "$tools_dir/$name/$name" ||
-      fail "Cannot publish $tools_dir/$name/$name. Restore write access and retry apply."
-  done
-  for entry in "$tools_dir"/* "$tools_dir"/.[!.]* "$tools_dir"/..?*; do
-    exists "$entry" || continue
-    name="${entry##*/}"
-    if [[ " ${tool_names[*]-} " != *" $name "* ]]; then
-      if ! { rm -f -- "$entry/$name" && rmdir "$entry"; }; then
-        fail "Cannot remove stale command directory $entry. Clear the conflict and retry apply."
-      fi
-    fi
-  done
-  mv -f "$stage/Brewfile" "$admin_dir/Brewfile" ||
+  as_owner /bin/mv -f "$stage/Brewfile" "$admin_dir/Brewfile" ||
     fail "Cannot publish $admin_dir/Brewfile. Restore write access and retry apply."
   if [[ "$platform" == Linux && ! -f "$admin_dir/.bootstrap-tools-ready" ]]; then
-    mv -f "$stage/.bootstrap-tools-ready" "$admin_dir/.bootstrap-tools-ready" ||
+    as_owner /bin/mv -f "$stage/.bootstrap-tools-ready" "$admin_dir/.bootstrap-tools-ready" ||
       fail "Cannot record verified Git and curl in $admin_dir. Restore write access and retry apply."
   fi
-  mv -f "$stage/env.sh" "$admin_dir/env.sh" ||
+  as_owner /bin/mv -f "$stage/env.sh" "$admin_dir/env.sh" ||
     fail "Cannot publish $admin_dir/env.sh. Restore write access and retry apply."
 }
 
 cleanup() {
   if [[ -n "$stage" ]]; then
-    rm -rf -- "$stage"
+    as_owner /bin/rm -rf -- "$stage"
   fi
 }
 
 report_versions() {
   local diff_status=0
-  brew_owner list --formula --versions | sort >"$stage/after" ||
+  brew_owner list --formula --versions | sort | as_owner /usr/bin/tee "$stage/after" >/dev/null ||
     fail 'Cannot read installed Homebrew versions after apply. Repair the prefix and rerun apply.'
   printf '\nInstalled formula version changes\n'
   diff -u "$stage/before" "$stage/after" || diff_status=$?
@@ -413,29 +357,17 @@ report_versions() {
 }
 
 apply() {
-  local status=0 index name needs_bootstrap=yes candidate
-  local lock_file="$system_etc/.homebrew-shared.lock"
-  if ! exists "$lock_file"; then
-    (
-      # mktemp creates mode 0600, and a hard link preserves a concurrent apply's lock.
-      candidate="$(mktemp "$lock_file.XXXXXXXX")" ||
-        fail "Cannot stage lock file $lock_file. Restore write access and retry apply."
-      trap 'rm -f -- "$candidate"' EXIT
-      [[ "$platform" != Darwin ]] || chmod -N "$candidate"
-      ln -n "$candidate" "$lock_file" 2>/dev/null || exists "$lock_file" ||
-        fail "Cannot create lock file $lock_file. Restore write access and retry apply."
-    )
+  local status=0 needs_bootstrap=yes directory
+  # The root-owned parent keeps the home inode stable. Lock it across account creation and apply.
+  if ! exists "$owner_home"; then
+    mkdir -m 0700 "$owner_home" 2>/dev/null || exists "$owner_home" ||
+      fail "Cannot create $owner_home. Restore parent directory access and retry apply."
   fi
-  [[ -f "$lock_file" && ! -L "$lock_file" ]] ||
-    fail "Invalid lock file $lock_file. Move the conflicting entry aside and retry apply."
-  check_mode "$lock_file" 0
-  platform_acl "$lock_file" no 0 ''
-  [[ "$platform" != Darwin ]] || chmod -N "$lock_file" ||
-    fail "Cannot clear the ACL on $lock_file. Repair the lock file and retry apply."
-  if ! { chmod 0600 "$lock_file" && exec 9>>"$lock_file"; }; then
-    fail "Cannot open lock $lock_file. Repair its permissions and retry apply."
-  fi
+  [[ -d "$owner_home" && ! -L "$owner_home" ]] ||
+    fail "$owner_home is missing or is not a real directory. Restore the directory and retry."
+  exec 9<"$owner_home" || fail "Cannot open $owner_home for locking. Restore access and retry apply."
   platform_lock || fail 'Another shared Homebrew apply is in progress. Wait for it to finish and retry.'
+
   validate_state
   [[ -f "$script_dir/Brewfile" && -f "$script_dir/env.sh" ]] ||
     fail "Brewfile or env.sh is missing from $script_dir. Restore the checkout and retry apply."
@@ -446,7 +378,11 @@ apply() {
       fail "Cannot create account $owner. Resolve the system account error and retry apply."
     validate_state
   fi
-  platform_prepare_home
+  if [[ "$home_pending" == yes ]]; then
+    if ! { chmod "$owner_home_mode" "$owner_home" && chown "$owner_uid:$owner_gid" "$owner_home"; }; then
+      fail "Cannot prepare $owner_home. Restore write access for the administrator and retry."
+    fi
+  fi
   platform_preflight
 
   if [[ -f "$admin_dir/.bootstrap-complete" ]]; then
@@ -456,45 +392,46 @@ apply() {
     verify_brew_prefix
     brew_owner --version ||
       fail "Homebrew at $prefix failed its version check. Repair it as $owner and retry apply."
-    # Publish the directory and the reuse marker together before staging.
-    if ! {
-      stage="$(mktemp -d "$system_etc/.homebrew-shared.XXXXXXXX")" &&
-        install -m 0644 /dev/null "$stage/.bootstrap-complete" &&
-        chmod 0755 "$stage" && mv "$stage" "$admin_dir"
-    }; then
-      fail "Cannot mark $prefix managed. Restore write access under $system_etc and retry apply."
-    fi
-    stage=''
     printf 'Using the existing Homebrew at %s.\n' "$prefix"
     needs_bootstrap=no
   fi
 
-  ensure_directory "$admin_dir" 0 0755
-  if ! {
-    stage="$(mktemp -d "$admin_dir/.apply.XXXXXXXX")" && chmod 0755 "$stage" &&
-      install -m 0644 "$script_dir/Brewfile" "$stage/Brewfile" &&
-      install -m 0644 "$script_dir/env.sh" "$stage/env.sh"
-  }; then
-    fail "Cannot stage Brewfile and env.sh in $admin_dir. Restore write access and retry apply."
-  fi
   ensure_directory "${prefix%/*}" 0 0755
   ensure_directory "$prefix" "$owner_uid" 0755 "$owner_gid"
   as_owner /bin/test -w "$prefix" ||
     fail "$prefix is unwritable by $owner. Restore owner write permission and retry apply."
+  for directory in "$prefix/etc" "$admin_dir"; do
+    exists "$directory" && continue
+    as_owner /usr/bin/install -d -m 0755 "$directory" ||
+      fail "Cannot create $directory. Restore owner write access and retry apply."
+  done
+  if [[ "$needs_bootstrap" == no && ! -f "$admin_dir/.bootstrap-complete" ]]; then
+    as_owner /usr/bin/install -m 0644 /dev/null "$admin_dir/.bootstrap-complete" ||
+      fail "Cannot record the existing Homebrew installation in $admin_dir. Restore write access and retry apply."
+  fi
+  if ! {
+    stage="$(as_owner /usr/bin/mktemp -d "$admin_dir/.apply.XXXXXXXX")" &&
+      as_owner /usr/bin/tee "$stage/Brewfile" <"$script_dir/Brewfile" >/dev/null &&
+      as_owner /usr/bin/tee "$stage/env.sh" <"$script_dir/env.sh" >/dev/null &&
+      as_owner /bin/chmod 0644 "$stage/Brewfile" "$stage/env.sh"
+  }; then
+    fail "Cannot stage Brewfile and env.sh in $admin_dir. Restore write access and retry apply."
+  fi
 
   if [[ "$needs_bootstrap" == yes ]]; then
     as_owner "$owner_curl" -q -fsSL --proto '=https' --proto-redir '=https' \
-      --connect-timeout 15 --max-time 120 "$installer_url" >"$stage/install.sh" ||
+      --connect-timeout 15 --max-time 120 "$installer_url" |
+      as_owner /usr/bin/tee "$stage/install.sh" >/dev/null ||
       fail 'Cannot download the official Homebrew installer. Restore HTTPS access and retry apply.'
     as_owner /bin/bash "$stage/install.sh" ||
       fail "The official Homebrew installer failed as $owner with sudo disabled. Fix the installer error and retry apply."
     validate_prefix_write_paths "$prefix"
     check_tree "$prefix" "$owner_uid" "$trusted_gid"
     verify_brew_prefix
-    install -m 0644 /dev/null "$admin_dir/.bootstrap-complete" ||
+    as_owner /usr/bin/install -m 0644 /dev/null "$admin_dir/.bootstrap-complete" ||
       fail "Cannot mark the installer complete in $admin_dir. Restore write access and retry apply."
   fi
-  brew_owner list --formula --versions | sort >"$stage/before" ||
+  brew_owner list --formula --versions | sort | as_owner /usr/bin/tee "$stage/before" >/dev/null ||
     fail "Cannot read installed Homebrew versions at $prefix. Repair Brew and retry apply."
   brew_owner bundle install --no-upgrade --file="$stage/Brewfile" || status=$?
   report_versions
@@ -506,21 +443,13 @@ apply() {
     platform_verify_owner_tools
     if [[ ! -f "$admin_dir/.bootstrap-tools-ready" ]]; then
       platform_verify_owner_https
-      install -m 0644 /dev/null "$stage/.bootstrap-tools-ready" ||
+      as_owner /usr/bin/install -m 0644 /dev/null "$stage/.bootstrap-tools-ready" ||
         fail "Cannot stage the Git and curl verification marker. Restore write access and retry apply."
     fi
   fi
   brew_owner bundle check --no-upgrade --verbose --file="$stage/Brewfile" ||
     fail 'The new Brewfile has missing installed entries. Resolve the Bundle error and retry apply.'
-  collect_tools "$stage/Brewfile"
-  mkdir "$stage/tools" || fail "Cannot stage command directories in $stage. Retry apply."
-  for ((index = 0; index < ${#tool_names[@]}; index++)); do
-    name="${tool_names[$index]}"
-    if ! { mkdir "$stage/tools/$name" && ln -s "${tool_targets[$index]}" "$stage/tools/$name/$name"; }; then
-      fail "Cannot stage the $name executable link. Restore write access and retry apply."
-    fi
-  done
-  verify_tools "$stage/tools"
+  verify_tools "$stage/Brewfile"
   publish
   printf '\nPublished developer configuration in %s\n' "$admin_dir"
 }
@@ -536,7 +465,6 @@ check() {
     fail 'Published Brewfile differs from the checkout. Run apply to update it.'
   cmp -s "$script_dir/env.sh" "$admin_dir/env.sh" ||
     fail 'Published env.sh differs from the checkout. Run apply to update it.'
-  check_directory "$tools_dir" 0 '' rx
   if [[ "$platform" == Linux ]]; then
     check_file "$admin_dir/.bootstrap-tools-ready"
   fi
@@ -549,8 +477,7 @@ check() {
     fail "Homebrew at $prefix failed its version check. Repair it as $owner and rerun check."
   brew_owner bundle check --no-upgrade --verbose --file="$admin_dir/Brewfile" ||
     fail 'The published Brewfile has missing installed entries. Rerun apply to install them.'
-  collect_tools "$admin_dir/Brewfile"
-  verify_tools "$tools_dir"
+  verify_tools "$admin_dir/Brewfile"
   printf '\nInstalled formula versions\n'
   brew_owner list --formula --versions ||
     fail "Cannot list installed versions at $prefix. Repair Brew and rerun check."
@@ -583,9 +510,7 @@ main() {
     *) fail "Platform $platform is unsupported. Run on Linux or Apple Silicon macOS." ;;
   esac
   platform_init
-  global_bin=/usr/local/bin
-  admin_dir="$system_etc/homebrew-shared"
-  tools_dir="$admin_dir/tools"
+  admin_dir="$prefix/etc/homebrew-shared"
   installer_url=https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh
   stage=''
   trap cleanup EXIT
@@ -597,8 +522,8 @@ main() {
     ((EUID == 0)) || fail "$1 requires root. Run 'sudo ./setup/homebrew-shared/manage.sh $1'."
     require_command sudo
   fi
-  validate_admin_parent
-  validate_global_paths
+  validate_parents
+  validate_global_paths /usr/local/bin /etc/paths.d
 
   local status=0
   case "$1" in
