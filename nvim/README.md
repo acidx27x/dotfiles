@@ -156,7 +156,8 @@ as a review view. Stage or resolve changes through Gitsigns, Lazygit or Git.
 buffer. `<Space>gq/gQ` fills quickfix from the current buffer or every buffer. Review matches in
 `:copen` before using `:cfdo %s/old/new/ge | update`. Inside quickfix or the location list,
 `<Space>es/ec/ew` filters by severity, shows source context or toggles wrapping. Filter and context
-actions create a new list history entry.
+actions create a new list history entry. As in Zed, `g<Space>` opens the result and `Ctrl+w` then
+`Space` opens it in a new split. The original `Enter` and `Ctrl+w` then `Enter` still work.
 
 With the Git package deployed, `git difftool` opens `nvimdiff`. Use `git mergetool` with `ec` on
 `PATH` for regular file conflicts. In ec, `n/p` moves between blocks, `o/t/b` takes ours, theirs or

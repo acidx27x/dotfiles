@@ -58,6 +58,15 @@ to Project Search.
 
 ## Recent Neovim additions
 
+Zed's which-key popup uses the same 500 ms delay as MiniClue. In File Finder, `Alt+I` toggles
+ignored files for the current search. This leaves the initial behavior of `<Space>pf` and
+`<Space>pF` unchanged.
+
+In a multibuffer such as project search results, use Normal mode `<Space>ec` to expand context
+around selected excerpts and `<Space>ew` to toggle soft wrapping. `Ctrl+W` then `Enter` opens the result in
+a split. Zed's native `g<Space>` and `Ctrl+W` then `Space` open the result in place or in a split.
+Those two shortcuts also work in Neovim quickfix and location lists.
+
 | Keys | Mode | Zed action / behavior |
 | ---- | ---- | --------------------- |
 | `f/F/t/T` | Normal, Visual, Operator-pending | Multiline find/till using `vim::PushFindForward` / `vim::PushFindBackward`; `;` and `,` keep Zed's repeat behavior. |

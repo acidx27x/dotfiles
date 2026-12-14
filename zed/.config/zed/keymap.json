@@ -65,6 +65,9 @@
     "context": "FileFinder || (FileFinder > Picker > Editor)",
     "unbind": {
       "secondary-p": "file_finder::Toggle"
+    },
+    "bindings": {
+      "alt-i": "search::ToggleIncludeIgnored"
     }
   },
   {
@@ -849,6 +852,15 @@
       "s a": ["vim::PushAddSurrounds", {}],
       "s d": "vim::PushDeleteSurrounds",
       "s r": ["vim::PushChangeSurrounds", {}]
+    }
+  },
+  {
+    // Quickfix-style actions for multibuffer results.
+    "context": "Editor && multibuffer && vim_mode == normal && !menu",
+    "bindings": {
+      "space e c": "editor::ExpandExcerpts",
+      "space e w": "editor::ToggleSoftWrap",
+      "ctrl-w enter": "editor::OpenExcerptsSplit"
     }
   },
   {

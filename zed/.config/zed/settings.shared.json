@@ -142,7 +142,7 @@
   "diff_view_style": "unified",
   "which_key": {
     "enabled": true,
-    "delay_ms": 1000
+    "delay_ms": 500
   },
   "autosave": {
     "after_delay": {

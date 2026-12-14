@@ -33,6 +33,8 @@ quicker.setup({
     H = "H",
   },
   keys = {
+    { "g<Space>", "<CR>", desc = "quickfix: open result" },
+    { "<C-w><Space>", "<C-w><CR>", desc = "quickfix: open result in split" },
     { "<leader>ec", show_context, desc = "quickfix: show source context" },
     {
       "<leader>ew",
