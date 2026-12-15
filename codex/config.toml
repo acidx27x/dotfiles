@@ -58,9 +58,9 @@ allow_login_shell = false
 # Windows sandbox
 ###############################################################################
 [windows]
-# Recommended when running Codex natively on Windows.
-# Use "unelevated" only if elevated setup fails or you lack admin permissions.
-sandbox = "elevated"
+# MXC supports deny-by-default filesystem reads on compatible Windows 11 hosts.
+# Select it explicitly: the legacy sandboxes cannot enforce this profile.
+sandbox = "mxc"
 
 ###############################################################################
 # Strong filesystem permissions profile

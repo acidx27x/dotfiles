@@ -320,11 +320,23 @@ updates only files carrying this repository's managed marker. A conflicting file
 a managed role path stops setup. The user config remains writable for trusted projects, model
 migrations, notices, and other machine-local settings.
 
-For Windows, the installer omits Unix absolute read paths and adds `":root" = "read"` to the
-filesystem profile because the elevated sandbox requires broad read access. Workspace write limits
-and explicit deny rules still apply. The sensitive-file deny globs cover workspace roots; files
-outside those roots may be readable, including credentials and private documents. Linux and macOS
-retain the base config's restricted read access.
+For Windows, the installer omits Unix absolute read paths but preserves the base config's
+`":root" = "deny"` rule, workspace write access, explicit runtime and tool grants, and sensitive-file
+deny rules. The config explicitly selects the MXC sandbox, which requires a compatible, up-to-date
+Windows 11 installation. The legacy elevated sandbox requires root read access, and the unelevated
+sandbox cannot enforce this profile. Do not switch to either or grant broad reads to make setup work.
+Use Codex inside WSL2 if native MXC is unavailable.
+
+Verify native compatibility from a project directory before starting a new session:
+
+```powershell
+codex -c windows.sandbox=mxc sandbox --include-managed-config `
+  --permission-profile locked_folders_only -- cmd.exe /d /c echo MXC_OK
+```
+
+Expect `MXC_OK` and exit code 0. This checks startup, not isolation; also verify that a harmless
+file outside the allowed paths cannot be read. Remove any legacy sandbox override in the user
+config that conflicts with the installed MXC selection.
 
 Normal users can read the installed file but cannot modify it under the default `ProgramData`
 permissions. Run the script elevated again after changing the tracked base. Do not use
