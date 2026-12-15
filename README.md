@@ -38,6 +38,9 @@ selection and recovery. See [Zed settings](zed.md) for keeping SSH and WSL conne
 
 ## Editor and Git workflows
 
+For failed remote editor downloads, see [Zed](zed.md#recover-a-failed-remote-server-download)
+and [VS Code](vscode.md).
+
 See [Neovim setup and recovery](nvim/README.md) for the plugin lockfile and local tool paths, and
 [Git and review tools](git/README.md) for editor selection, review shortcuts and merge recovery.
 
