@@ -89,13 +89,8 @@ if (($baseContent -split '\r?\n') -notcontains $managedMarker) {
 }
 
 # Native Windows rejects Unix absolute filesystem paths, even for unused grants.
+# Preserve the deny-by-default filesystem profile and explicit MXC selection.
 $baseContent = $baseContent -replace '(?m)^"/[^"]+" = "read"\r?\n', ''
-
-# The elevated Windows sandbox requires broad reads; write and deny rules still apply.
-$baseContent = $baseContent.Replace(
-  '[permissions.locked_folders_only.filesystem]',
-  "[permissions.locked_folders_only.filesystem]`n" + '":root" = "read"'
-)
 
 foreach ($directoryPath in @($systemConfigDirectory, $codexHome, $rolesTarget)) {
   try {
