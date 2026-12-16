@@ -6,9 +6,9 @@
 | Apple Silicon macOS | `macbrew`   | `/opt/homebrew`              |
 
 Use an administrator-controlled checkout and edit its [Brewfile](Brewfile). The starter manifest
-includes GCC, LLVM, GDB, CMake, Ninja, Git, curl and Stow. On Linux it also installs GNU binutils
-and LLD. Keep the Brew owner account dedicated to package maintenance. It owns the tools and the
-shell helper sourced by developers. Other accounts need only read and execute access.
+includes GCC, LLVM, GDB, CMake, Ninja, Git, curl, patchelf and Stow. On Linux it also installs GNU
+binutils and LLD. Keep the Brew owner account dedicated to package maintenance. It owns the tools
+and the shell helper sourced by developers. Other accounts need only read and execute access.
 
 On Linux, install the system compiler, standard build utilities, Perl, CA certificates, sudo, and
 ACL utilities. Compatible system Git and curl are sufficient for the first installation. If either
@@ -61,6 +61,8 @@ System `path_helper` can add its entries in ordinary login shells. The administr
 file and the system login PATH.
 
 ## Developer setup
+
+For the optional VS Code Remote SSH workaround, see [CentOS 7 setup](centos7.md#vs-code-remote-ssh).
 
 A fresh dotfiles shell on a managed host starts neutral. In another Bash or Zsh configuration,
 source the helper once. The examples below use `prefix` for the shared installation, including in

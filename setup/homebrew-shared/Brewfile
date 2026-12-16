@@ -9,4 +9,5 @@ brew "git"
 brew "lld" if OS.linux?
 brew "llvm"
 brew "ninja"
+brew "patchelf"
 brew "stow"

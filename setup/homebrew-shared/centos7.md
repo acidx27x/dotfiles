@@ -93,16 +93,161 @@ add-auto-load-safe-path /lib64
 set libthread-db-search-path /lib64:$sdir:$pdir
 ```
 
-## Optional VS Code troubleshooting prompt
+## VS Code Remote SSH
 
-The VS Code Server requirements include kernel 4.18 or later. A custom sysroot can provide newer
-runtime libraries, while syscall support still comes from the remote kernel. Verify shell builds and
-GDB first, then test the editor separately on the staged guest.
-[VS Code Remote Development FAQ](https://code.visualstudio.com/docs/remote/faq#_can-i-run-vs-code-server-on-older-linux-distributions)
+This workaround targets a Windows VS Code Stable client and a CentOS 7 x86-64 host with Bash.
+Microsoft lists kernel 4.18+, glibc 2.28+ and GLIBCXX_3.4.25 as prerequisites. Homebrew supplies the
+libraries. The stock 3.10 kernel still puts CentOS 7 outside official support.
+[Linux requirements](https://code.visualstudio.com/docs/remote/linux) ·
+[Legacy Linux workaround](https://code.visualstudio.com/docs/remote/faq#_can-i-run-vs-code-server-on-older-linux-distributions)
 
-> Diagnose my VS Code Remote SSH failure on CentOS 7.9. Compare the remote kernel, glibc, and
-> libstdc++ with the requirements for the exact client and server versions. Use the Remote SSH
-> output, a noninteractive SSH command, and the standalone CMake, clangd, and GDB checks to locate
-> the failing layer. If the editor connects but native debugging fails, identify the debugger
-> adapter, GDB path, target ELF interpreter, and the loaded `libthread_db`. Suggest a reversible
-> per-user or per-project fix and preserve the system runtime.
+### Prepare the remote account
+
+The administrator runs [provisioning](README.md#provision-and-verify) once per host. The shared
+Brewfile includes `gcc` and `patchelf`. For an existing installation, repeat `apply` and `check`
+with the updated manifest. Homebrew usually pulls in `glibc` as a dependency on older Linux hosts.
+If `/home/linuxbrew/.linuxbrew/opt/glibc/lib/ld-linux-x86-64.so.2` is missing, the administrator can
+run `owner_brew install glibc` using the
+[Brew owner helper](README.md#deliberate-upgrades-and-removals), then repeat `check`.
+
+Run the rest as the user who connects over SSH. The examples assume a checkout in `~/dotfiles` on
+CentOS. If the checkout is private to the administrator, copy the three scripts from your Windows
+checkout instead. From the repository root in PowerShell, replace `centos7` with your SSH
+destination.
+
+```powershell
+ssh -T centos7 'mkdir -p ~/dotfiles/setup/homebrew-shared'
+scp setup/homebrew-shared/vscode.sh centos7:dotfiles/setup/homebrew-shared/
+scp setup/vscode-server.sh setup/vscode-extension.sh centos7:dotfiles/setup/
+```
+
+On CentOS, prepare the runtime and let Remote SSH download its own server on first connection.
+
+```bash
+bash ~/dotfiles/setup/homebrew-shared/vscode.sh
+```
+
+Alternatively, to preinstall and test the matching server, close active Remote SSH sessions because
+the launcher patches Node. Run this from Windows PowerShell. Repeat after a client update if needed.
+
+```powershell
+$commit = (code --version)[1]
+if ($commit -cnotmatch '^[0-9a-f]{40}$') { throw 'Check the commit in Help > About' }
+ssh -T centos7 "bash ~/dotfiles/setup/homebrew-shared/vscode.sh $commit"
+```
+
+Both commands check that the wrapper can run `patchelf` 0.18+ and install the same two files in
+`~/.config/homebrew-shared/vscode/`. The commit form also runs the
+[server installer](../../vscode.md#recover-a-failed-remote-server-download), starts
+`bin/code-server --version` and `node --version`, then verifies Node's ELF interpreter and RPATH.
+
+### Verify the SSH environment
+
+Enable the workaround only in this account's local `~/.bashrc`. If Stow manages that path, use a
+host-local copy before editing it. The script prints the block below for you to insert **before the
+first non-interactive return**. Replace earlier manual `VSCODE_SERVER_*` assignments so they cannot
+override the wrapper. Interactive `conf.local.d` files run too late for Remote SSH.
+
+```bash
+if [[ -r "$HOME/.config/homebrew-shared/vscode/env.sh" ]]; then
+  source "$HOME/.config/homebrew-shared/vscode/env.sh"
+fi
+```
+
+From Windows PowerShell, check a fresh SSH command with the same destination as VS Code.
+
+```powershell
+ssh -T centos7 'env | grep ^VSCODE_SERVER_'
+ssh -T centos7 '~/.config/homebrew-shared/vscode/patchelf --version'
+```
+
+Expect a version such as `patchelf 0.19.3` and three exports. Here `$prefix` means
+`/home/linuxbrew/.linuxbrew`.
+
+- `VSCODE_SERVER_CUSTOM_GLIBC_LINKER` points to `$prefix/opt/glibc/lib/ld-linux-x86-64.so.2`.
+- `VSCODE_SERVER_CUSTOM_GLIBC_PATH` is `$prefix/opt/glibc/lib:$prefix/opt/gcc/lib/gcc/current`.
+- `VSCODE_SERVER_PATCHELF_PATH` points to `$HOME/.config/homebrew-shared/vscode/patchelf`.
+
+In Windows VS Code, install **Remote - SSH** and run **Remote-SSH: Connect to Host...**. Choose the
+same host and Linux. Once connected, follow the [C/C++ steps](#install-cc-on-centos-7).
+
+### Repeated downloads of the same commit
+
+Check **Remote-SSH: Show Log** and run the commit form above. A successful download can be followed
+by a startup failure. The [server launcher][launcher] calls `patchelf` directly and can print
+`Patching complete.` even after errors. If `patchelf` reports missing `GLIBC_*` or `GLIBCXX_*`
+versions under `/lib64`, check the third export. The wrapper runs `patchelf` through the Homebrew
+glibc loader with `--library-path`. Keep `LD_LIBRARY_PATH` out of this setup so other programs can
+continue to use their own runtime.
+
+If the server download fails, see [download recovery](../../vscode.md). For a runtime directory
+conflict, review the files, move the directory aside and rerun setup. To disable the workaround,
+close Remote SSH, remove the local startup block and start a fresh session. Before removing
+Homebrew, move any patched server payloads aside too. Their Node executables depend on the shared
+loader.
+
+To exercise the setup offline from a checkout on Linux x86-64, run
+`bash setup/homebrew-shared/tests/vscode.Tests.sh`.
+
+### Install C/C++ on CentOS 7
+
+In the connected VS Code window, open an integrated terminal on CentOS. The
+[extension installer](../../vscode.md#install-an-extension) needs `curl`, `jq` and `unzip`. Check
+`command -v curl jq unzip`. The administrator can install `unzip` from the host repositories and run
+`owner_brew install jq` if needed. To use the shared versions of curl and jq, run
+`homebrew-shared-tool-path-prepend curl jq` after loading the
+[shell helper](README.md#developer-setup).
+
+```bash
+bash ~/dotfiles/setup/vscode-extension.sh ms-vscode.cpptools@1.22.11
+```
+
+If Marketplace is unreachable or the built-in installation returns `[object Object]`, use the Linux
+x64 VSIX from [Microsoft's 1.22.11 release][cpptools]. This download worked on CentOS 7.
+
+```bash
+release=https://github.com/microsoft/vscode-cpptools/releases/download/v1.22.11
+bash ~/dotfiles/setup/vscode-extension.sh "$release/cpptools-linux-x64.vsix"
+```
+
+If the host cannot reach either service, download that VSIX on Windows and run **Extensions: Install
+from VSIX...** in the connected window. Check that `code --list-extensions --show-versions` on
+CentOS includes `ms-vscode.cpptools@1.22.11`. Keep automatic updates disabled for this extension on
+the remote host.
+
+### Windows fallback with pipeTransport
+
+The other working setup uses the Windows C/C++ extension and OpenSSH to launch GDB directly on
+CentOS, independently of VS Code Server. Open a **local** folder in Windows VS Code and put this in
+`.vscode/launch.json`. Set the SSH destination and the remote `program` and `cwd` paths.
+[Pipe transport](https://code.visualstudio.com/docs/cpp/pipe-transport)
+
+```json
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "CentOS 7",
+      "type": "cppdbg",
+      "request": "launch",
+      "program": "/home/user/bin/application",
+      "cwd": "/home/user/bin",
+      "stopAtEntry": true,
+      "MIMode": "gdb",
+      "miDebuggerArgs": "-nx",
+      "pipeTransport": {
+        "pipeCwd": "${workspaceFolder}",
+        "pipeProgram": "C:\\Windows\\System32\\OpenSSH\\ssh.exe",
+        "pipeArgs": ["-T", "user@centos7"],
+        "debuggerPath": "/usr/bin/gdb"
+      }
+    }
+  ]
+}
+```
+
+In a Remote SSH workspace, replace the entire `pipeTransport` property with
+`"miDebuggerPath": "/usr/bin/gdb"` to run it directly in the existing remote session.
+
+[launcher]: https://github.com/microsoft/vscode/blob/661626d0e72f97806550790a98fb87116c9db825/resources/server/bin/code-server-linux.sh
+[cpptools]: https://github.com/microsoft/vscode-cpptools/releases/tag/v1.22.11
