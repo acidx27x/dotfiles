@@ -9,6 +9,8 @@ settings
 }
 
 import 'imports/theme.nss'
+// Match the modern theme's Windows 11 Acrylic effect on Windows 10.
+theme.background.effect=if(sys.is10, 3, auto)
 import 'imports/images.nss'
 
 $scoop_pwsh = "{{SCOOP}}\\apps\\pwsh\\current\\pwsh.exe"
