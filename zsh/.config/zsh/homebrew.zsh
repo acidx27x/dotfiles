@@ -419,6 +419,7 @@ _homebrew_shared_startup() {
     homebrew-shared-tool-path-remove() { _homebrew_shared_incomplete; }
     homebrew-shared-toolchain() { _homebrew_shared_incomplete; }
     homebrew-shared-run() { _homebrew_shared_incomplete; }
+    owner_brew() { _homebrew_shared_incomplete; }
     if [[ ${HOMEBREW_SHARED_SAVED_MANPATH+x} ]]; then
       export MANPATH="$HOMEBREW_SHARED_SAVED_MANPATH"
     fi

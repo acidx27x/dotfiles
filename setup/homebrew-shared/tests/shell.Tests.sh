@@ -672,6 +672,8 @@ for shell_bin in "$@"; do
     expect_failure 1 "$recovery" homebrew-shared-tool-list
     expect_failure 1 "$recovery" homebrew-shared-toolchain gcc
     expect_failure 1 "$recovery" homebrew-shared-run llvm -- /bin/true
+    sudo() { return 23; }
+    expect_failure 1 "$recovery" owner_brew update
   '
 done
 [[ ! -s $calls ]]
@@ -682,6 +684,17 @@ for shell_bin in "$@"; do
   quiet_startup PATH="$fixture/aliases:$personal/bin:$system:/usr/bin:/bin" "$shell_bin" -ic '
     . "$TEST_FIXTURE/assertions"
     expect_neutral
+    sudo() {
+      expect "$1" -u
+      expect "$2" "$expected_owner"
+      expect "$5" "HOME=$expected_home"
+      printf "fixture sudo denied access\n" >&2
+      return 23
+    }
+    expected_owner=linuxbrew expected_home=/home/linuxbrew OSTYPE=linux-gnu \
+      expect_failure 23 "fixture sudo denied access" owner_brew update
+    expected_owner=macbrew expected_home=/Users/macbrew OSTYPE=darwin \
+      expect_failure 23 "fixture sudo denied access" owner_brew update
   '
   quiet_startup PATH="$aliased_path" "$shell_bin" -lc '
     . "$TEST_FIXTURE/assertions"

@@ -76,6 +76,7 @@ functions-help() {
     llt 'Show all entries as a detailed eza tree.' \
     ls 'List one entry per line with eza.' \
     lt 'Show entries as an eza tree.' \
+    owner_brew 'Run Brew as the shared Homebrew owner using sudo.' \
     print-xdg-paths 'Print the resolved XDG paths.' \
     proxy-disable 'Disable the managed HTTP, HTTPS, and SOCKS proxy variables.' \
     proxy-enable 'Replace proxy endpoints using explicit URLs and an optional bypass list.' \

@@ -17,7 +17,11 @@ mkdir -p "$repo" "$FIXTURE/etc" "$bootstrap" \
 chmod 0700 "$repo"
 cp "$tests"/../{linux.sh,macos.sh,paths.sh} "$repo/"
 sed -e "s|/home/linuxbrew/\.linuxbrew|$FIXTURE/prefix|g" \
-  -e "s|/opt/homebrew|$FIXTURE/prefix|g" "$tests/../env.sh" >"$repo/env.sh"
+  -e "s|/opt/homebrew|$FIXTURE/prefix|g" \
+  -e 's|brew_owner=linuxbrew|brew_owner=testbrew|' \
+  -e 's|brew_owner=macbrew|brew_owner=testbrew|' \
+  -e "s|brew_home=/home/linuxbrew|brew_home=\"$FIXTURE/owner\"|" \
+  -e "s|brew_home=/Users/macbrew|brew_home=\"$FIXTURE/owner\"|" "$tests/../env.sh" >"$repo/env.sh"
 # Admit the fixture user and use the fixture's paths when the copied script runs.
 # shellcheck disable=SC2016
 sed -e 's/((EUID == 0))/true/g' \
@@ -404,6 +408,27 @@ run apply
 [[ -x $FIXTURE/prefix/opt/cmake/bin/cmake ]]
 cmp "$repo/Brewfile" "$published/Brewfile"
 run check
+# Run maintenance through the published helper and a simulated sudo.
+cp "$published/Brewfile" "$published/upgrade Brewfile"
+(
+  # shellcheck disable=SC2329
+  sudo() {
+    [[ $1 == -u && $2 == testbrew ]] || return 2
+    shift 2
+    "$@"
+  }
+  # shellcheck source=/dev/null
+  source "$published/env.sh"
+  owner_brew update
+  owner_brew bundle upgrade --file="$published/upgrade Brewfile"
+  status=0
+  owner_brew fixture-unsupported-command || status=$?
+  [[ $status -eq 2 ]]
+) >"$log"
+grep -Fx 'system update' "$FIXTURE/owner/brew-operations" >/dev/null
+grep -Fx "system bundle upgrade --file=$published/upgrade Brewfile" \
+  "$FIXTURE/owner/brew-operations" >/dev/null
+rm "$published/upgrade Brewfile"
 if [[ $backend == linux ]]; then
   [[ -f $published/.bootstrap-tools-ready ]]
   [[ ! -e ${bootstrap%/*} ]]
@@ -444,28 +469,6 @@ if [[ $backend == linux ]]; then
       [[ $(homebrew-shared-run llvm -- /usr/bin/printenv CC) == "$FIXTURE/prefix/opt/llvm/bin/clang" ]]
       [[ $CC == "$FIXTURE/prefix/opt/gcc/bin/gcc-15" ]]
     '
-  # Run the documented owner helper against the same published environment.
-  # shellcheck disable=SC2016
-  awk '/^case \$\(uname -s\) in$/ { snippet=1 } snippet && /^```$/ { exit } snippet' \
-    "$tests/../README.md" |
-    sed -e 's|brew_owner=linuxbrew|brew_owner=testbrew|' \
-      -e 's|brew_home=/home/linuxbrew$|brew_home="$FIXTURE/owner"|' \
-      -e 's|brew_prefix=/home/linuxbrew/\.linuxbrew|brew_prefix="$FIXTURE/prefix"|' \
-      >"$FIXTURE/owner-upgrade.sh"
-  (
-    # shellcheck disable=SC2329
-    sudo() {
-      [[ $1 == -u && $2 == testbrew ]] || return 2
-      shift 2
-      "$@"
-    }
-    # shellcheck source=/dev/null
-    source "$FIXTURE/owner-upgrade.sh"
-    owner_brew update
-    owner_brew bundle upgrade --file="$published/Brewfile"
-  ) >"$log"
-  grep -F 'system update' "$FIXTURE/owner/brew-operations" >/dev/null
-  grep -F 'system bundle upgrade' "$FIXTURE/owner/brew-operations" >/dev/null
   # The adoption scenario below models a host migrating from bootstrap.
   mv "$FIXTURE/bootstrap-removed" "${bootstrap%/*}"
 fi

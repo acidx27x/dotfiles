@@ -192,29 +192,12 @@ Schedule an idle maintenance window and take a snapshot that covers the Brew own
 On a legacy host, keep the known-good snapshot until users have retested their builds. A Brewfile
 records dependencies while the snapshot captures installed versions and links.
 
-Run these assignments and the function in the same shell. The function invokes Brew by its published
-absolute path with the system PATH. Homebrew selects its own Git and curl.
+After `apply`, open a fresh dotfiles Bash or Zsh shell or [source the helper](#developer-setup) in
+your current shell. Run `owner_brew` directly. It calls `sudo` for you and requires permission to
+run commands as `linuxbrew` on Linux or `macbrew` on macOS.
 
-```sh
-case $(uname -s) in
-  Linux)
-    brew_owner=linuxbrew
-    brew_home=/home/linuxbrew
-    brew_prefix=/home/linuxbrew/.linuxbrew
-    ;;
-  Darwin)
-    brew_owner=macbrew
-    brew_home=/Users/macbrew
-    brew_prefix=/opt/homebrew
-    ;;
-esac
-owner_brew() {
-  sudo -u "$brew_owner" /usr/bin/env -i HOME="$brew_home" USER="$brew_owner" \
-    LOGNAME="$brew_owner" PATH=/usr/bin:/bin:/usr/sbin:/sbin HOMEBREW_NO_SUDO=1 \
-    HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 \
-    /bin/bash -c 'cd /usr && exec "$@"' -- "$brew_prefix/bin/brew" "$@"
-}
-```
+`owner_brew` always runs the shared Brew from `/usr` with a clean environment and the system PATH.
+Homebrew selects its own Git and curl. You can leave your current tool selections in place.
 
 Apply manifest edits first. Record the version list before and after the staged upgrade, then rerun
 provisioning and repeat the smoke tests on the staged host.
@@ -222,7 +205,8 @@ provisioning and repeat the smoke tests on the staged host.
 ```sh
 owner_brew list --versions
 owner_brew update
-owner_brew bundle upgrade --file="$brew_prefix/etc/homebrew-shared/Brewfile"
+brew_prefix=$(owner_brew --prefix) &&
+  owner_brew bundle upgrade --file="$brew_prefix/etc/homebrew-shared/Brewfile"
 owner_brew list --versions
 sudo ./setup/homebrew-shared/manage.sh apply
 sudo ./setup/homebrew-shared/manage.sh check

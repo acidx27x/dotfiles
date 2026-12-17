@@ -286,11 +286,11 @@ _homebrew_shared_dispatch() {
     shell_name=zsh
   fi
 
-  local prefix action=$1 name requested='' init result
+  local prefix brew_owner brew_home action=$1 name requested='' init result
   local profile=${HOMEBREW_SHARED_TOOLCHAIN:-}
   shift
   case $action:$# in
-    list:0 | full:0 | clear:0 | remove:1) ;;
+    list:0 | full:0 | clear:0 | remove:1 | owner:*) ;;
     add:0)
       printf 'Usage: %s FORMULA...\n' "$function_name" >&2
       return 2
@@ -319,8 +319,16 @@ _homebrew_shared_dispatch() {
   esac
 
   case ${OSTYPE:-} in
-    darwin*) prefix="/opt/homebrew" ;;
-    linux*) prefix="/home/linuxbrew/.linuxbrew" ;;
+    darwin*)
+      prefix="/opt/homebrew"
+      brew_owner=macbrew
+      brew_home=/Users/macbrew
+      ;;
+    linux*)
+      prefix="/home/linuxbrew/.linuxbrew"
+      brew_owner=linuxbrew
+      brew_home=/home/linuxbrew
+      ;;
     *)
       printf '%s: Shared Homebrew is available on Linux and Apple Silicon macOS.\n' \
         "$function_name" >&2
@@ -332,6 +340,14 @@ _homebrew_shared_dispatch() {
     printf '%s: Shared Homebrew is incomplete at %s. %s\n' "$function_name" "$prefix" \
       'Ask the administrator to run `sudo ./setup/homebrew-shared/manage.sh apply`.' >&2
     return 1
+  fi
+
+  if [[ $action == owner ]]; then
+    sudo -u "$brew_owner" /usr/bin/env -i HOME="$brew_home" USER="$brew_owner" \
+      LOGNAME="$brew_owner" PATH=/usr/bin:/bin:/usr/sbin:/sbin HOMEBREW_NO_SUDO=1 \
+      HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 \
+      /bin/bash -c 'cd /usr && exec "$@"' -- "$prefix/bin/brew" "$@"
+    return
   fi
 
   if [[ $action != clear && $action != list && $action != remove ]] &&
@@ -408,6 +424,7 @@ _homebrew_shared_dispatch() {
   esac
 }
 
+owner_brew() { _homebrew_shared_dispatch owner "$@"; }
 homebrew-shared-path-prepend() { _homebrew_shared_dispatch full "$@"; }
 homebrew-shared-path-remove() { _homebrew_shared_dispatch clear "$@"; }
 homebrew-shared-tool-list() { _homebrew_shared_dispatch list "$@"; }
