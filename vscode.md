@@ -42,7 +42,7 @@ Run [vscode-extension.sh](setup/vscode-extension.sh) in Bash with `code`, `curl`
 on PATH. Use a local terminal for a local installation. For Remote SSH, run it in the connected
 window's integrated terminal, where `command -v code` points to `bin/remote-cli/code`.
 
-Pass one argument. Use the full Marketplace ID for the latest stable version, append
+Pass one argument. Use the full Marketplace ID for the latest compatible stable version, append
 `@MAJOR.MINOR.PATCH` for an exact release, or supply an HTTPS URL for a specific VSIX.
 
 ```bash
@@ -53,12 +53,14 @@ release=https://github.com/redhat-developer/vscode-yaml/releases/download/1.15.0
 ```
 
 For Marketplace IDs, the script selects a build for the current OS and VS Code architecture or a
-universal package. A direct URL bypasses Marketplace. Choose the VSIX for the host where the
-extension will run. An explicit version or URL permits a downgrade.
+universal package whose engine requirement matches the version reported by `code --version`.
+A direct URL bypasses Marketplace. Choose the VSIX for the host where the extension will run.
+An explicit version or URL permits a downgrade, but not an incompatible installation.
 
-The script downloads to a temporary directory, reads the extension ID and version from the VSIX and
-installs the file with `code --install-extension`. It skips an installed match, verifies the result
-with `code --list-extensions --show-versions` and removes the temporary files on exit.
+The script downloads to a temporary directory, checks the extension ID, version and
+`engines.vscode` requirement from the VSIX and installs the file with `code --install-extension`.
+It skips an installed match, verifies the result with `code --list-extensions --show-versions`
+and removes the temporary files on exit.
 [VS Code CLI](https://code.visualstudio.com/docs/configure/command-line)
 
 ## Verify changes

@@ -51,13 +51,19 @@ case "$url" in
       <<<"$data" >/dev/null
     cp "$FIXTURE/gallery.json" "$output"
     ;;
+  "https://example.test/portable/Microsoft.VisualStudio.Code.Manifest")
+    unzip -p "$FIXTURE/older.vsix" extension/package.json >"$output"
+    ;;
   "https://example.test/x64/$asset&targetPlatform=linux-x64")
     if [[ ${WRONG_PACKAGE:-0} == 1 ]]; then
       cp "$FIXTURE/other.vsix" "$output"
+    elif [[ ${WRONG_ENGINE:-0} == 1 ]]; then
+      cp "$FIXTURE/incompatible.vsix" "$output"
     else
       cp "$FIXTURE/latest.vsix" "$output"
     fi
     ;;
+  "https://example.test/generic/$asset") cp "$FIXTURE/generic.vsix" "$output" ;;
   "https://example.test/portable/$asset") cp "$FIXTURE/older.vsix" "$output" ;;
   "https://example.test/other.vsix")
     cp "$FIXTURE/other.vsix" "$output"
@@ -73,7 +79,10 @@ set -euo pipefail
 
 case "$1" in
   # This x64 CLI runs under emulation on an ARM host.
-  --version) printf '1.100.0\nmock-commit\nx64\n' ;;
+  --version)
+    [[ ${FAIL_VERSION:-0} == 0 ]] || exit 1
+    printf '%s\r\nmock-commit\r\nx64\r\n' "${EDITOR_VERSION:-1.100.0}"
+    ;;
   --list-extensions)
     [[ $# == 2 && $2 == --show-versions ]]
     if [[ -n ${VSCODE_IPC_HOOK_CLI:-} ]]; then
@@ -86,7 +95,13 @@ case "$1" in
     installed=$(unzip -p "$2" extension/package.json |
       jq -r '.publisher + "." + .name + "@" + .version')
     case $installed in
-      test.demo@1.0.0) [[ ${3:-} == --force && $(cat "$FIXTURE/installed") == test.demo@2.0.0 ]] ;;
+      test.demo@1.0.0)
+        if [[ $(cat "$FIXTURE/installed") == test.demo@2.0.0 ]]; then
+          [[ ${3:-} == --force ]]
+        else
+          [[ $# == 2 && ! -s $FIXTURE/installed ]]
+        fi
+        ;;
       test.demo@2.0.0) [[ $# == 2 ]] ;;
     esac
     printf '%s\n' "$installed" >>"$FIXTURE/installs"
@@ -106,16 +121,25 @@ cat >"$fixture/gallery.json" <<'JSON'
       "publisher": {"publisherName": "test"},
       "extensionName": "demo",
       "versions": [
+        {"version": "2.3.0", "targetPlatform": "linux-x64",
+         "fallbackAssetUri": "https://example.test/too-new",
+         "properties": [{"key": "Microsoft.VisualStudio.Code.Engine", "value": "^1.101.0"}]},
         {
           "version": "2.1.0", "targetPlatform": "linux-x64",
           "fallbackAssetUri": "https://example.test/prerelease",
-          "properties": [{"key": "Microsoft.VisualStudio.Code.PreRelease", "value": "true"}]
+          "properties": [
+            {"key": "Microsoft.VisualStudio.Code.PreRelease", "value": "true"},
+            {"key": "Microsoft.VisualStudio.Code.Engine", "value": "^1.99.0"}
+          ]
         },
         {"version": "2.2.0", "targetPlatform": "linux-arm64",
-         "fallbackAssetUri": "https://example.test/arm64"},
+         "fallbackAssetUri": "https://example.test/arm64",
+         "properties": [{"key": "Microsoft.VisualStudio.Code.Engine", "value": "^1.99.0"}]},
         {"version": "2.0.0", "targetPlatform": "linux-x64",
-         "fallbackAssetUri": "https://example.test/x64"},
-        {"version": "2.0.0", "fallbackAssetUri": "https://example.test/generic"},
+         "fallbackAssetUri": "https://example.test/x64",
+         "properties": [{"key": "Microsoft.VisualStudio.Code.Engine", "value": "^1.99.0"}]},
+        {"version": "2.0.0", "fallbackAssetUri": "https://example.test/generic",
+         "properties": [{"key": "Microsoft.VisualStudio.Code.Engine", "value": "^1.90.0"}]},
         {"version": "1.0.0", "fallbackAssetUri": "https://example.test/portable"}
       ]
     }]
@@ -124,13 +148,18 @@ cat >"$fixture/gallery.json" <<'JSON'
 JSON
 
 make_package() {
-  printf '{"publisher":"test","name":"%s","version":"%s"}\n' "$2" "$3" \
-    >"$fixture/package/extension/package.json"
+  jq -n --arg name "$2" --arg version "$3" --arg engine "${4:-}" '
+    {publisher: "test", name: $name, version: $version}
+    | if $engine == "" then . else .engines.vscode = $engine end
+  ' >"$fixture/package/extension/package.json"
+  rm -f -- "$fixture/$1.vsix"
   (cd -- "$fixture/package" && zip -q "$fixture/$1.vsix" extension/package.json)
 }
-make_package latest demo 2.0.0
-make_package older demo 1.0.0
-make_package other other 3.0.0
+make_package latest demo 2.0.0 '^1.99.0'
+make_package generic demo 2.0.0 '^1.90.0'
+make_package older demo 1.0.0 '>=1.80.0'
+make_package incompatible demo 2.0.0 '^1.101.0'
+make_package other other 3.0.0 '>=1.100.0'
 
 : >"$fixture/installed"
 : >"$fixture/requests"
@@ -156,6 +185,9 @@ reject 2 "$script" test.demo extra
 
 "$script" test.demo
 [[ $(cat "$fixture/installed") == test.demo@2.0.0 ]]
+reject 1 "$script" test.demo@2.3.0
+grep -Fq 'requires VS Code ^1.101.0 (current: 1.100.0)' "$fixture/log"
+[[ $(wc -l <"$fixture/installs") -eq 1 ]]
 "$script" test.demo@1.0.0
 [[ $(cat "$fixture/installed") == test.demo@1.0.0 ]]
 : >"$fixture/requests"
@@ -167,6 +199,8 @@ if grep -q VSIXPackage "$fixture/requests"; then
   exit 1
 fi
 reject any env WRONG_PACKAGE=1 "$script" test.demo@2.0.0
+reject 1 env WRONG_ENGINE=1 "$script" test.demo
+grep -Fq 'requires VS Code ^1.101.0 (current: 1.100.0)' "$fixture/log"
 [[ $(cat "$fixture/installed") == test.demo@1.0.0 && $(wc -l <"$fixture/installs") -eq 2 ]]
 
 : >"$fixture/installed"
@@ -182,6 +216,49 @@ cp "$fixture/bin/code" "$remote_cli/code"
 env PATH="$remote_cli:$PATH" VSCODE_IPC_HOOK_CLI="$fixture/mock socket" "$script" "$direct"
 [[ $(cat "$fixture/installed") == test.other@3.0.0 ]]
 [[ $(cat "$fixture/requests") == "$direct"$'\n'"$direct"$'\n'"$direct" ]]
+[[ -z $(find "$TMPDIR" -mindepth 1 -print) ]]
+
+: >"$fixture/installed"
+: >"$fixture/requests"
+: >"$fixture/installs"
+env EDITOR_VERSION=1.98.0 "$script" test.demo
+[[ $(cat "$fixture/installed") == test.demo@2.0.0 ]]
+grep -Fq 'https://example.test/generic/Microsoft.VisualStudio.Services.VSIXPackage' \
+  "$fixture/requests"
+: >"$fixture/installed"
+: >"$fixture/requests"
+env EDITOR_VERSION=1.89.0 "$script" test.demo
+[[ $(cat "$fixture/installed") == test.demo@1.0.0 ]]
+grep -Fq 'https://example.test/portable/Microsoft.VisualStudio.Code.Manifest' "$fixture/requests"
+: >"$fixture/installed"
+: >"$fixture/requests"
+: >"$fixture/installs"
+reject 1 env EDITOR_VERSION=1.79.0 "$script" test.demo
+grep -Fq 'No compatible Marketplace release' "$fixture/log"
+grep -Fq 'https://example.test/portable/Microsoft.VisualStudio.Code.Manifest' "$fixture/requests"
+if grep -q VSIXPackage "$fixture/requests"; then
+  printf '%s\n' 'Unexpected VSIX download for incompatible versions' >&2
+  exit 1
+fi
+[[ ! -s $fixture/installs ]]
+
+: >"$fixture/requests"
+reject 1 env FAIL_VERSION=1 "$script" "$direct"
+reject 1 env EDITOR_VERSION=unknown "$script" "$direct"
+[[ ! -s $fixture/requests && ! -s $fixture/installs ]]
+
+for engine in '^1.100.1' '^2.0.0' '1.99.0' '1.100.1' '1.99.x' '>=1.100.1' 'garbage' ''; do
+  make_package other other 3.0.0 "$engine"
+  reject 1 "$script" "$direct"
+  [[ ! -s $fixture/installed && ! -s $fixture/installs ]]
+done
+for engine in '^1.99.0' '1.100.0' '1.100.x' '1.x.x' '>=1.100.0' '*'; do
+  make_package other other 3.0.0 "$engine"
+  : >"$fixture/installed"
+  env EDITOR_VERSION=1.100.0-insider "$script" "$direct"
+  [[ $(cat "$fixture/installed") == test.other@3.0.0 ]]
+done
+[[ $(wc -l <"$fixture/installs") -eq 6 ]]
 [[ -z $(find "$TMPDIR" -mindepth 1 -print) ]]
 
 printf '%s\n' 'VS Code extension installer tests passed.'
