@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Prepare the remote user's VS Code Server runtime on CentOS 7 x86-64.
+# Prepare the remote user's VS Code Server runtime on older x86-64 Linux hosts.
 
 set -euo pipefail
 

@@ -1,7 +1,7 @@
 # VS Code
 
-For the optional CentOS 7 runtime and C/C++ setup, see the
-[shared Homebrew guide](setup/homebrew-shared/centos7.md#vs-code-remote-ssh).
+For the optional runtime workaround and C/C++ setup on older x86-64 Linux hosts, see the
+[shared Homebrew guide](setup/homebrew-shared/old-linux.md#vs-code-remote-ssh).
 
 ## Recover a failed remote server download
 

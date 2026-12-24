@@ -1,25 +1,36 @@
-# Shared toolchain on CentOS 7.9
+# Shared toolchain on older Linux distributions
 
-Run acceptance checks on a disposable x86-64 guest booted into its CentOS 7 kernel. A container uses
-the host kernel. Record `uname -rm`, `cat /etc/centos-release`, and `getconf GNU_LIBC_VERSION`.
-CentOS 7.9 ships with glibc 2.17 and a 3.10 kernel. Homebrew can provide its own runtime on older
-Linux hosts, with compatibility varying by formula. Keep a recoverable snapshot and stage changes on
-the same kernel and architecture as the shared host.
+Use this guide on glibc-based Linux hosts where the system tools or libraries are too old for the
+software you need. The shared Homebrew provisioner accepts `x86_64` and `aarch64`. The optional
+[VS Code Remote SSH workaround](#vs-code-remote-ssh) requires `x86_64`.
+
+Record the target's architecture, kernel, glibc version and distribution before choosing bootstrap
+tools.
+
+```sh
+uname -rm
+getconf GNU_LIBC_VERSION
+if [ -r /etc/os-release ]; then cat /etc/os-release; fi
+```
+
+Run the checks on a disposable VM matching the target's distribution, architecture and kernel. Take
+a snapshot first. A container shares its host's kernel. Homebrew can supply newer libraries, but
+each formula still needs to run on the target kernel.
 [Homebrew Linux support tiers](https://docs.brew.sh/Support-Tiers)
 
 ## Bootstrap
 
-1. Prepare trusted CentOS 7.9 package repositories and update the host's CA trust. Install the
-   system C and C++ compilers and headers, Git, curl, Perl, sudo, make, binutils, ACL tools, and
-   standard build utilities. Check the system toolchain even if you intend to use Brew's GCC for
-   projects.
-2. Provide compatible Git and curl in `/opt/bootstrap/bin` when the stock versions fall below
-   Homebrew's minimums. Use builds that run on glibc 2.17 and kernel 3.10, with their runtime
-   dependencies, Git HTTPS helper, and a working trust store. Keep the bootstrap tree under
-   administrator control and verify its packages against their published checksums. The provisioning
-   preflight runs the compiler and tests curl/TLS and Git HTTPS in the Brew owner's effective
-   environment. During bootstrap, the provisioner passes the selected Git and curl paths to Homebrew
-   for Bundle.
+1. Use trusted repositories for the installed distribution and update the host's CA trust. Install
+   GCC and G++ with development headers, Git, curl, Perl, sudo, make, binutils, ACL tools, and
+   standard build utilities. Check that `getent` and `flock` are available. Provisioning needs
+   `/usr/bin/gcc` and `/usr/bin/g++` even if projects will use Brew's GCC.
+2. Run `./setup/homebrew-shared/manage.sh plan` from the repository root. If Git or curl is too old,
+   supply a compatible build in `/opt/bootstrap/bin`. Choose builds for the target architecture,
+   glibc and kernel. Include their runtime dependencies, Git HTTPS helper, and a working trust
+   store. Keep the bootstrap tree under administrator control and verify its packages against their
+   published checksums. The provisioning preflight runs the compiler and tests curl/TLS and Git
+   HTTPS in the Brew owner's effective environment. During bootstrap, the provisioner passes the
+   selected Git and curl paths to Homebrew for Bundle.
 3. Use `plan`, `apply`, and `check` from the [admin guide](README.md). Record the bootstrap tool
    versions and the package versions reported by the checks.
 4. After the first successful publication, move the bootstrap directory aside on the disposable
@@ -49,14 +60,15 @@ command -v "$CC" "$CXX" as ld gdb
 
 Verify the compilers, binutils and GDB resolve under `/home/linuxbrew/.linuxbrew/opt`. Using the
 system linker with brewed GCC can prevent it from loading GCC's LTO plugin. Record the ELF
-interpreters and the libc paths resolved by each inferior's own dynamic loader. The system binary
-should resolve libc under `/lib64`, and the Brew-linked binary should resolve libc inside
-`/home/linuxbrew/.linuxbrew`. Investigate a mismatch before running the debugger. Apply runtime
-changes to the individual build or session and keep the system loader and its configuration intact.
+interpreters and the libc paths resolved by each binary's own dynamic loader. The system binary
+should use the distribution's libc. Its location varies by distribution and architecture. If the
+Brew build targets Homebrew glibc, verify that it resolves libc inside `/home/linuxbrew/.linuxbrew`.
+Investigate a mismatch before running the debugger. Limit runtime changes to the individual build or
+session and keep the system loader and its configuration intact.
 
 ```sh
-readelf -l ./thread-system | grep interpreter
-readelf -l ./thread-brew | grep interpreter
+LC_ALL=C readelf -l ./thread-system | grep interpreter
+LC_ALL=C readelf -l ./thread-brew | grep interpreter
 LD_TRACE_LOADED_OBJECTS=1 ./thread-system
 LD_TRACE_LOADED_OBJECTS=1 ./thread-brew
 ```
@@ -82,22 +94,24 @@ debug_threads() (
 debug_threads thread-system && debug_threads thread-brew
 ```
 
-If the system-linked target needs the CentOS thread library, retry that session with these GDB
-commands inserted before `run`. A load still depends on compatibility with GDB's own runtime. For
-the Brew-linked target, investigate the matching Brew glibc directory if default discovery fails.
-Trust only the specific administrator-controlled path for the session.
+If GDB cannot find `libthread_db.so.1`, use the loader output above to identify the target's libc.
+Find the matching `libthread_db.so.1` in that glibc installation. Insert these commands before
+`run`, replacing `/path/to/glibc` with the directory containing `libthread_db.so.1`. Trust only the
+specific administrator-controlled directory for the session. Loading the library also depends on
+compatibility with GDB's own runtime.
 [GDB auto-loading of libthread_db](https://www.sourceware.org/gdb/current/onlinedocs/gdb.html/libthread_005fdb_002eso_002e1-file.html)
 
 ```gdb
-add-auto-load-safe-path /lib64
-set libthread-db-search-path /lib64:$sdir:$pdir
+add-auto-load-safe-path /path/to/glibc
+set libthread-db-search-path /path/to/glibc:$sdir:$pdir
 ```
 
 ## VS Code Remote SSH
 
-This workaround targets a Windows VS Code Stable client and a CentOS 7 x86-64 host with Bash.
-Microsoft lists kernel 4.18+, glibc 2.28+ and GLIBCXX_3.4.25 as prerequisites. Homebrew supplies the
-libraries. The stock 3.10 kernel still puts CentOS 7 outside official support.
+Check the host against Microsoft's Linux requirements first. If only glibc or libstdc++ is too old,
+the helper can supply those libraries from shared Homebrew. It cannot upgrade the kernel. The helper
+requires Bash and an x86-64 Linux host because it uses the x86-64 glibc loader. The client examples
+use VS Code Stable and PowerShell on Windows.
 [Linux requirements](https://code.visualstudio.com/docs/remote/linux) ·
 [Legacy Linux workaround](https://code.visualstudio.com/docs/remote/faq#_can-i-run-vs-code-server-on-older-linux-distributions)
 
@@ -111,20 +125,20 @@ run `owner_brew install glibc` using the
 [Brew owner helper](README.md#deliberate-upgrades-and-removals), then repeat `check`.
 
 Run the rest as the user who connects over SSH. The examples assume a checkout in `~/dotfiles` on
-CentOS. If the checkout is private to the administrator, copy the three scripts from your Windows
-checkout instead. From the repository root in PowerShell, replace `centos7` with your SSH
-destination.
+the remote host. If the checkout is private to the administrator, copy the three scripts from your
+Windows checkout instead. Run these commands from the repository root in PowerShell. Replace
+`linux-host` throughout with your SSH destination.
 
 ```powershell
-ssh -T centos7 'mkdir -p ~/dotfiles/setup/homebrew-shared'
-scp setup/homebrew-shared/vscode.sh centos7:dotfiles/setup/homebrew-shared/
-scp setup/vscode-server.sh setup/vscode-extension.sh centos7:dotfiles/setup/
+ssh -T linux-host 'mkdir -p ~/dotfiles/setup/homebrew-shared'
+scp setup/homebrew-shared/vscode-old-linux-setup.sh linux-host:dotfiles/setup/homebrew-shared/
+scp setup/vscode-server.sh setup/vscode-extension.sh linux-host:dotfiles/setup/
 ```
 
-On CentOS, prepare the runtime and let Remote SSH download its own server on first connection.
+On the remote host, prepare the runtime and let Remote SSH download its server on first connection.
 
 ```bash
-bash ~/dotfiles/setup/homebrew-shared/vscode.sh
+bash ~/dotfiles/setup/homebrew-shared/vscode-old-linux-setup.sh
 ```
 
 Alternatively, to preinstall and test the matching server, close active Remote SSH sessions because
@@ -133,7 +147,7 @@ the launcher patches Node. Run this from Windows PowerShell. Repeat after a clie
 ```powershell
 $commit = (code --version)[1]
 if ($commit -cnotmatch '^[0-9a-f]{40}$') { throw 'Check the commit in Help > About' }
-ssh -T centos7 "bash ~/dotfiles/setup/homebrew-shared/vscode.sh $commit"
+ssh -T linux-host "bash ~/dotfiles/setup/homebrew-shared/vscode-old-linux-setup.sh $commit"
 ```
 
 Both commands check that the wrapper can run `patchelf` 0.18+ and install the same two files in
@@ -157,8 +171,8 @@ fi
 From Windows PowerShell, check a fresh SSH command with the same destination as VS Code.
 
 ```powershell
-ssh -T centos7 'env | grep ^VSCODE_SERVER_'
-ssh -T centos7 '~/.config/homebrew-shared/vscode/patchelf --version'
+ssh -T linux-host 'env | grep ^VSCODE_SERVER_'
+ssh -T linux-host '~/.config/homebrew-shared/vscode/patchelf --version'
 ```
 
 Expect a version such as `patchelf 0.19.3` and three exports. Here `$prefix` means
@@ -169,16 +183,16 @@ Expect a version such as `patchelf 0.19.3` and three exports. Here `$prefix` mea
 - `VSCODE_SERVER_PATCHELF_PATH` points to `$HOME/.config/homebrew-shared/vscode/patchelf`.
 
 In Windows VS Code, install **Remote - SSH** and run **Remote-SSH: Connect to Host...**. Choose the
-same host and Linux. Once connected, follow the [C/C++ steps](#install-cc-on-centos-7).
+same host and Linux. Once connected, follow the [C/C++ steps](#install-the-remote-extension).
 
 ### Repeated downloads of the same commit
 
 Check **Remote-SSH: Show Log** and run the commit form above. A successful download can be followed
 by a startup failure. The [server launcher][launcher] calls `patchelf` directly and can print
 `Patching complete.` even after errors. If `patchelf` reports missing `GLIBC_*` or `GLIBCXX_*`
-versions under `/lib64`, check the third export. The wrapper runs `patchelf` through the Homebrew
-glibc loader with `--library-path`. Keep `LD_LIBRARY_PATH` out of this setup so other programs can
-continue to use their own runtime.
+versions in the system libraries, check the third export. The wrapper runs `patchelf` through the
+Homebrew glibc loader with `--library-path`. Keep `LD_LIBRARY_PATH` out of this setup so other
+programs can continue to use their own runtime.
 
 If the server download fails, see [download recovery](../../vscode.md). For a runtime directory
 conflict, review the files, move the directory aside and rerun setup. To disable the workaround,
@@ -189,21 +203,22 @@ loader.
 To exercise the setup offline from a checkout on Linux x86-64, run
 `bash setup/homebrew-shared/tests/vscode.Tests.sh`.
 
-### Install C/C++ on CentOS 7
+### Install the remote extension
 
-In the connected VS Code window, open an integrated terminal on CentOS. The
+In the connected VS Code window, open a terminal on the remote host. The
 [extension installer](../../vscode.md#install-an-extension) needs `curl`, `jq` and `unzip`. Check
 `command -v curl jq unzip`. The administrator can install `unzip` from the host repositories and run
 `owner_brew install jq` if needed. To use the shared versions of curl and jq, run
 `homebrew-shared-tool-path-prepend curl jq` after loading the
-[shell helper](README.md#developer-setup).
+[shell helper](README.md#developer-setup). Choose a C/C++ extension version compatible with the
+remote runtime and your VS Code client. The examples use `1.22.11`.
 
 ```bash
 bash ~/dotfiles/setup/vscode-extension.sh ms-vscode.cpptools@1.22.11
 ```
 
 If Marketplace is unreachable or the built-in installation returns `[object Object]`, use the Linux
-x64 VSIX from [Microsoft's 1.22.11 release][cpptools]. This download worked on CentOS 7.
+x64 VSIX from [Microsoft's 1.22.11 release][cpptools] for this example.
 
 ```bash
 release=https://github.com/microsoft/vscode-cpptools/releases/download/v1.22.11
@@ -211,15 +226,15 @@ bash ~/dotfiles/setup/vscode-extension.sh "$release/cpptools-linux-x64.vsix"
 ```
 
 If the host cannot reach either service, download that VSIX on Windows and run **Extensions: Install
-from VSIX...** in the connected window. Check that `code --list-extensions --show-versions` on
-CentOS includes `ms-vscode.cpptools@1.22.11`. Keep automatic updates disabled for this extension on
-the remote host.
+from VSIX...** in the connected window. Run `code --list-extensions --show-versions` on the remote
+host and check for the chosen version of `ms-vscode.cpptools`. If you need to keep that version,
+disable automatic updates for this extension on the remote host.
 
 ### Windows fallback with pipeTransport
 
-The other working setup uses the Windows C/C++ extension and OpenSSH to launch GDB directly on
-CentOS, independently of VS Code Server. Open a **local** folder in Windows VS Code and put this in
-`.vscode/launch.json`. Set the SSH destination and the remote `program` and `cwd` paths.
+The Windows C/C++ extension can use OpenSSH to launch GDB directly on the remote host without VS
+Code Server. Open a **local** folder in Windows VS Code and put this in `.vscode/launch.json`. Set
+the SSH destination and the remote `program` and `cwd` paths.
 [Pipe transport](https://code.visualstudio.com/docs/cpp/pipe-transport)
 
 ```json
@@ -227,7 +242,7 @@ CentOS, independently of VS Code Server. Open a **local** folder in Windows VS C
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "CentOS 7",
+      "name": "Remote Linux",
       "type": "cppdbg",
       "request": "launch",
       "program": "/home/user/bin/application",
@@ -238,7 +253,7 @@ CentOS, independently of VS Code Server. Open a **local** folder in Windows VS C
       "pipeTransport": {
         "pipeCwd": "${workspaceFolder}",
         "pipeProgram": "C:\\Windows\\System32\\OpenSSH\\ssh.exe",
-        "pipeArgs": ["-T", "user@centos7"],
+        "pipeArgs": ["-T", "user@linux-host"],
         "debuggerPath": "/usr/bin/gdb"
       }
     }

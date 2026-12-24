@@ -16,7 +16,8 @@ tool is too old, the administrator can supply it in `/opt/bootstrap/bin`. Keep t
 its ancestors protected from developer writes. During bootstrap, the provisioner adds that directory
 to the Brew owner's PATH and passes the selected Git and curl paths to Homebrew for Bundle. Before
 the first publication, it switches back to Homebrew's default tool selection and tests brewed Git
-and curl over HTTPS as `linuxbrew`. See the [CentOS 7 guide](centos7.md) for real-host validation.
+and curl over HTTPS as `linuxbrew`. See the [guide for older Linux distributions](old-linux.md) for
+real-host validation.
 [Homebrew tool selection](https://github.com/Homebrew/brew/blob/HEAD/Library/Homebrew/utils/tool.sh)
 
 On macOS, select working developer tools and run the administrator commands from a native arm64
@@ -62,7 +63,8 @@ file and the system login PATH.
 
 ## Developer setup
 
-For the optional VS Code Remote SSH workaround, see [CentOS 7 setup](centos7.md#vs-code-remote-ssh).
+See [VS Code Remote SSH on older Linux hosts](old-linux.md#vs-code-remote-ssh) for the optional
+x86-64 runtime workaround.
 
 A fresh dotfiles shell on a managed host starts neutral. In another Bash or Zsh configuration,
 source the helper once. The examples below use `prefix` for the shared installation, including in
@@ -223,7 +225,7 @@ original locations, run `check`, and repeat the developer smoke tests.
 **This permanently deletes everything in the prefix**, including packages and data that predate this
 setup, the shared helper and the published Brewfile. Back up the prefix and stop builds and services
 that use it. A Linux executable linked to Homebrew's loader or glibc can stop running when the
-prefix disappears. See the [runtime checks](centos7.md#build-and-debug-a-threaded-program). Run
+prefix disappears. See the [runtime checks](old-linux.md#build-and-debug-a-threaded-program). Run
 `homebrew-shared-path-remove` in active developer shells before removal.
 
 ```sh

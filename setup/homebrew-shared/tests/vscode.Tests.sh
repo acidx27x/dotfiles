@@ -12,7 +12,8 @@ commit=0123456789abcdef0123456789abcdef01234567
 server="$VSCODE_AGENT_FOLDER/cli/servers/Stable-$commit/server"
 runtime="$HOME/.config/homebrew-shared/vscode"
 setup="$fixture/checkout copy/setup"
-script="$setup/homebrew-shared/vscode.sh"
+relative_script=homebrew-shared/vscode-old-linux-setup.sh
+script="$setup/$relative_script"
 opt="$fixture/shared brew/opt"
 glibc="$opt/glibc/lib"
 gcc="$opt/gcc/lib/gcc/current"
@@ -20,7 +21,7 @@ mkdir -p "$server/bin" "$setup/homebrew-shared" "$glibc" "$gcc" "$opt/patchelf/b
 cp "$repo/bash/.bashrc" "$fixture/deployed.bashrc"
 ln -s "$fixture/deployed.bashrc" "$HOME/.bashrc"
 cp "$repo/setup/vscode-server.sh" "$setup/"
-sed "s|/home/linuxbrew/\.linuxbrew/opt|$opt|g" "$repo/setup/homebrew-shared/vscode.sh" >"$script"
+sed "s|/home/linuxbrew/\.linuxbrew/opt|$opt|g" "$repo/setup/$relative_script" >"$script"
 
 reject() {
   local status=0
