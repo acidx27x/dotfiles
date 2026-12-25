@@ -7,11 +7,22 @@ if (-not (Test-Command fzf)) {
   return
 }
 
-$preview = if (Test-Command bat) {
-  'if exist {} (bat --color=always -n --line-range :500 -- {})'
+$useCmdPreview = ($IsWindows -and -not $env:SHELL) -or
+($env:SHELL -match '(?:^|[/\\])cmd(?:\.exe)?$')
+$previewCommand = if (Test-Command bat) {
+  'bat --color=always -n --line-range :500 -- {}'
+}
+elseif ($useCmdPreview) {
+  'type {}'
 }
 else {
-  'if exist {} (type {})'
+  'Get-Content -LiteralPath {}'
+}
+$preview = if ($useCmdPreview) {
+  "if exist {} if not exist {}\* ($previewCommand)"
+}
+else {
+  "if (Test-Path -LiteralPath {} -PathType Leaf) { $previewCommand }"
 }
 $env:FZF_DEFAULT_OPTS = "$env:FZF_DEFAULT_OPTS --preview '$preview'".Trim()
 
@@ -161,6 +172,9 @@ function Find-FzfContent {
       '--preview', 'bat --color=always --style=plain --highlight-line {2} -- {1}',
       '--preview-window', 'up,60%,border-bottom,+{2}+3/3'
     )
+  }
+  else {
+    $options += @('--preview', 'if exist {1} (type {1})')
   }
 
   $previousShell = $env:SHELL
