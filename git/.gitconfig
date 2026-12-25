@@ -20,7 +20,6 @@
 [fetch]
   all       = true
   prune     = true  # prune to remove old remotes
-  pruneTags = true
 
 [pull]
   rebase = true
