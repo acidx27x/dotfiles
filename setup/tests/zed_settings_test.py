@@ -52,14 +52,41 @@ class ZedSettingsTest(unittest.TestCase):
         self.assertIn('"read_ssh_config": false', active.read_text())
 
     def test_sync_adds_acp_settings_to_existing_local_section(self):
+        self.settings.SHARED.write_text("{\n}\n")
         self.settings.sync()
         active = self.settings.ACTIVE
-        active.write_text(active.read_text().replace('  "agent_servers": {},\n', ''))
+        local = '  "fixture": {\n    "agent_servers": {"nested": {}}\n  } // keep\n'
+        active.write_text(self.settings.render(local, ""))
 
         self.settings.sync()
 
-        self.assertIn('"agent_servers": {}', self.settings.read_active()["local"])
+        self.assertEqual(
+            self.settings.read_active()["local"], '  "agent_servers": {},\n' + local
+        )
         self.assertNotIn('"agent_servers"', self.settings.read_active()["shared"])
+
+    def test_sync_keeps_inline_acp_settings_over_repeated_runs(self):
+        self.settings.sync()
+        active = self.settings.ACTIVE
+        inline = (
+            '  "proxy": "", '
+            r'"agent_\u0073ervers" /* keep this comment */: {"my-agent": {}},'
+            "\n"
+        )
+        active.write_text(
+            active.read_text().replace(
+                '  "proxy": "",\n  "agent_servers": {},\n', inline
+            )
+        )
+        self.settings.SHARED.write_text('{\n  "read_ssh_config": false\n}\n')
+
+        self.settings.sync()
+        after = active.read_bytes()
+        self.settings.sync()
+
+        self.assertIn(inline, self.settings.read_active()["local"])
+        self.assertNotIn('"agent_servers": {}', active.read_text())
+        self.assertEqual(active.read_bytes(), after)
 
     def test_promote_shared_edit_without_connections(self):
         self.settings.sync()
@@ -201,6 +228,10 @@ class ZedSettingsTest(unittest.TestCase):
             '"wsl_connections": []',
             '"proxy": ""',
             '"agent_servers": {}',
+            '"tab_size": 3, "proxy": "local"',
+            '"ssh_connections" /* machine-local */ : []',
+            '"wsl_connections" // machine-local\n  : []',
+            r'"agent_\u0073ervers": {}',
         ):
             with self.subTest(setting=setting):
                 self.settings.ACTIVE.unlink(missing_ok=True)
@@ -212,17 +243,72 @@ class ZedSettingsTest(unittest.TestCase):
                         setting + ',\n  "read_ssh_config": true',
                     )
                 )
+                before = active.read_bytes(), self.settings.SHARED.read_bytes()
 
                 with self.assertRaisesRegex(ValueError, "LOCAL section"):
                     self.settings.promote()
 
+                self.assertEqual(
+                    (active.read_bytes(), self.settings.SHARED.read_bytes()), before
+                )
+
+    def test_promote_refuses_matching_unsafe_shared_source(self):
+        self.settings.sync()
+        active, shared = self.settings.ACTIVE, self.settings.SHARED
+        active.write_text(
+            active.read_text().replace(
+                '"read_ssh_config": true', '"read_ssh_config": true, "proxy": "local"'
+            )
+        )
+        shared.write_text('{\n' + self.settings.read_active()["shared"] + '}\n')
+        before = active.read_bytes(), shared.read_bytes()
+
+        with self.assertRaisesRegex(ValueError, "LOCAL section"):
+            self.settings.promote()
+
+        self.assertEqual((active.read_bytes(), shared.read_bytes()), before)
+
+    def test_promote_preserves_nested_keys_and_jsonc_text(self):
+        self.settings.sync()
+        active, shared = self.settings.ACTIVE, self.settings.SHARED
+        content = (
+            '  // "proxy": "commented",\n'
+            '  /* A block comment with braces {[]} and a key:\n'
+            '    "agent_servers": {},\n'
+            '  */\n'
+            '  "nested": [{\n'
+            '    "wsl_connections": [],\n'
+            '    "ssh_connections": [],\n'
+            '  }],\n'
+            r'  "example": "the text \"proxy\": \"local\" //[{}]"' "\n"
+        )
+        active.write_text(
+            active.read_text().replace('  "read_ssh_config": true\n', content)
+        )
+
+        self.settings.promote()
+        self.settings.sync()
+
+        self.assertEqual(shared.read_text(), '{\n' + content + '}\n')
+        self.assertEqual(self.settings.read_active()["shared"], content)
+
     def test_sync_refuses_proxy_and_acp_in_shared_source(self):
-        for setting in ('"proxy": "http://localhost:8080"', '"agent_servers": {}'):
+        self.settings.sync()
+        active = self.settings.ACTIVE
+        before = active.read_bytes()
+        for setting in (
+            '"proxy": "http://localhost:8080"',
+            '"agent_servers": {}',
+            '"tab_size": 3, "proxy": "local"',
+            r'"agent_\u0073ervers" /* machine-local */: {}',
+        ):
             with self.subTest(setting=setting):
                 self.settings.SHARED.write_text('{\n  ' + setting + '\n}\n')
 
                 with self.assertRaisesRegex(ValueError, "LOCAL section"):
                     self.settings.sync()
+
+                self.assertEqual(active.read_bytes(), before)
 
     def test_sync_refuses_unmarked_active_file(self):
         self.settings.ACTIVE.write_text('{"ssh_connections": []}\n')

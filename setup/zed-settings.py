@@ -3,6 +3,7 @@
 
 import argparse
 import hashlib
+import json
 import os
 import re
 import stat
@@ -33,16 +34,32 @@ DEFAULT_LOCAL = (
     '  "proxy": "",\n'
     '  "agent_servers": {},\n'
 )
-LOCAL_SETTING = re.compile(
-    r'^\s*"(?:ssh_connections|wsl_connections|proxy|agent_servers)"\s*:', re.MULTILINE
-)
+LOCAL_SETTINGS = {"ssh_connections", "wsl_connections", "proxy", "agent_servers"}
+JSONC_TOKEN = re.compile(r'//[^\r\n]*|/\*.*?\*/|"(?:[^"\\]|\\.)*"|\S', re.DOTALL)
+
+
+def top_level_keys(section: str):
+    # Each section is an object body without its outer braces.
+    depth = 0
+    candidate = None
+    for match in JSONC_TOKEN.finditer(section):
+        token = match[0]
+        if token.startswith(("//", "/*")):
+            continue
+        if token in ("{", "["):
+            depth += 1
+        elif token in ("}", "]"):
+            depth -= 1
+        elif depth == 0 and token == ":" and candidate is not None:
+            yield json.loads(candidate)
+        candidate = token if depth == 0 and token.startswith('"') else None
 
 
 def body(content: str) -> str:
     if not content.startswith("{\n") or not content.endswith("}\n"):
         raise ValueError("Shared settings must start with '{' and end with '}' on their own lines")
     result = content[2:-2]
-    if LOCAL_SETTING.search(result):
+    if not LOCAL_SETTINGS.isdisjoint(top_level_keys(result)):
         raise ValueError(
             "Move SSH/WSL connections, proxy, and agent_servers to the LOCAL section"
         )
@@ -99,8 +116,9 @@ def sync():
         if digest(match["shared"]) != match["hash"]:
             raise ValueError("Zed changed the shared section; run 'promote' before 'sync'")
         local = match["local"]
-    if not re.search(r'^\s*"agent_servers"\s*:', local, re.MULTILINE):
-        local += '  "agent_servers": {},\n'
+    if "agent_servers" not in top_level_keys(local):
+        # The last existing property may have no trailing comma.
+        local = '  "agent_servers": {},\n' + local
     content = render(local, shared)
     if not ACTIVE.exists() or ACTIVE.read_text(encoding="utf-8") != content:
         replace_settings(ACTIVE, content)
