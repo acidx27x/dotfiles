@@ -88,6 +88,36 @@ class ZedSettingsTest(unittest.TestCase):
         self.assertNotIn('"agent_servers": {}', active.read_text())
         self.assertEqual(active.read_bytes(), after)
 
+    def test_first_shared_member_gets_a_separator_before_local_comments(self):
+        active, shared = self.settings.ACTIVE, self.settings.SHARED
+        member = '  "agent_servers": {}'
+        comment = ' /* keep { and , } */ // keep this too\n'
+        shared_member = '  // Shared comment\n  "read_ssh_config": true\n'
+        for action, old_shared in (
+            (self.settings.sync, ""),
+            (self.settings.promote, '  /* old shared comment */\n'),
+        ):
+            with self.subTest(action=action.__name__):
+                initial = self.settings.render(member + comment, old_shared)
+                active.write_text(initial)
+                self.assertEqual(self.settings.read_active()["local"], member + comment)
+                if action == self.settings.sync:
+                    shared.write_text("{\n" + shared_member + "}\n")
+                else:
+                    shared.write_text("{\n" + old_shared + "}\n")
+                    active.write_text(initial.replace(old_shared, shared_member))
+
+                action()
+
+                match = self.settings.read_active()
+                self.assertEqual(match["local"], member + "," + comment)
+                self.assertEqual(match["shared"], shared_member)
+                self.assertEqual(match["hash"], self.settings.digest(shared_member))
+                self.assertEqual(shared.read_text(), "{\n" + shared_member + "}\n")
+                after = active.read_bytes()
+                self.settings.sync()
+                self.assertEqual(active.read_bytes(), after)
+
     def test_promote_shared_edit_without_connections(self):
         self.settings.sync()
         active = self.settings.ACTIVE

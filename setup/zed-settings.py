@@ -38,14 +38,18 @@ LOCAL_SETTINGS = {"ssh_connections", "wsl_connections", "proxy", "agent_servers"
 JSONC_TOKEN = re.compile(r'//[^\r\n]*|/\*.*?\*/|"(?:[^"\\]|\\.)*"|\S', re.DOTALL)
 
 
+def jsonc_tokens(section: str):
+    for match in JSONC_TOKEN.finditer(section):
+        if not match[0].startswith(("//", "/*")):
+            yield match
+
+
 def top_level_keys(section: str):
     # Each section is an object body without its outer braces.
     depth = 0
     candidate = None
-    for match in JSONC_TOKEN.finditer(section):
+    for match in jsonc_tokens(section):
         token = match[0]
-        if token.startswith(("//", "/*")):
-            continue
         if token in ("{", "["):
             depth += 1
         elif token in ("}", "]"):
@@ -81,6 +85,14 @@ def read_active():
 
 
 def render(local: str, shared: str) -> str:
+    if next(jsonc_tokens(shared), None) is not None:
+        # A local-only object can omit its last comma until shared settings are added.
+        last = None
+        for token in jsonc_tokens(local):
+            last = token
+        if last is not None and last[0] != ",":
+            end = last.end()
+            local = local[:end] + "," + local[end:]
     return (
         "{\n"
         + LOCAL_START
