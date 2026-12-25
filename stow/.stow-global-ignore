@@ -30,4 +30,5 @@ _darcs
 ^/\.codex-test-data
 ^/\.local/share/containers(?:/|$)
 ^/\.config/nvim/lua/local_paths\.lua$
+^/\.config/htop/htop_history$
 paths_override\.lua

@@ -390,6 +390,37 @@ for _ in fresh repeat; do
     "$TARGET_HOME/.profile" "$TARGET_HOME/.codex/config.toml" "$FIXTURE_ROOT"
 done
 
+# htop history belongs to the target machine even when the checkout has a copy.
+for history in absent present; do
+  new_fixture
+  htop_package="$SOURCE_ROOT/htop/.config/htop"
+  htop_source="$FIXTURE_ROOT/htop/.config/htop"
+  htop_target="$TARGET_HOME/.config/htop"
+  mkdir -p "$htop_source"
+  cp -- "$htop_package/htoprc" "$htop_package/.gitignore" "$htop_source/"
+  if [[ -f "$htop_package/.stow-local-ignore" ]]; then
+    cp -- "$htop_package/.stow-local-ignore" "$htop_source/"
+  fi
+  printf 'source history\n' >"$htop_source/htop_history"
+  if [[ "$history" == present ]]; then
+    mkdir -p "$htop_target"
+    printf 'target history\n' >"$htop_target/htop_history"
+  fi
+  snapshot_tree "$htop_target/htop_history" >"$TEST_ROOT/htop-history.snapshot"
+
+  for action in deploy restow undeploy; do
+    run_wrapper "$action" --package htop
+    if [[ "$action" == undeploy ]]; then
+      assert_absent "$htop_target/htoprc"
+    else
+      assert_symlink_to "$htop_source/htoprc" "$htop_target/htoprc"
+    fi
+    assert_absent "$htop_target/.gitignore"
+    assert_absent "$htop_target/.stow-local-ignore"
+    assert_unchanged "$TEST_ROOT/htop-history.snapshot" "$htop_target/htop_history"
+  done
+done
+
 # Local ignore files replace the global rules, including macOS metadata exclusions.
 new_fixture
 cp -- "$SOURCE_ROOT/codex/.stow-local-ignore" "$FIXTURE_ROOT/beta/.stow-local-ignore"

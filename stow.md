@@ -138,6 +138,11 @@ during removal planning.
 A package's `.stow-local-ignore` takes precedence. The `brew` package repeats the Podman rule and
 excludes Homebrew's generated `trust.json` and `trust.json.lock`.
 
+Stow ignores `~/.config/htop/htop_history`. Restowing leaves any old history link in place. If
+`ls -l ~/.config/htop/htop_history` shows a symlink to this checkout's history file, close htop,
+copy the file's contents to a temporary file beside the link, then move that copy over the link.
+Leave regular files and links to other destinations alone.
+
 ## Add Existing Dotfiles
 
 Move the files you want to track to their corresponding paths in the package. For example, move
