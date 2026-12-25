@@ -98,6 +98,7 @@ functions-help() {
     wsl-windows-drive-mount 'Mount one or more Windows drives.' \
     wsl-windows-drive-unmount 'Unmount one or more Windows drives.' \
     utils-help 'List available Bash configuration utilities.'
+  printf '\nConversions replace the target file. Other hard links keep the original bytes.\n'
 }
 
 # Remove Windows download-zone metadata files recursively.
@@ -137,6 +138,11 @@ detect-encoding() {
 
   if has-cmd uchardet; then
     encoding=$(uchardet "$file" 2>/dev/null || true)
+    # Short UTF-8 samples can look like a legacy code page to uchardet.
+    if [[ $encoding != UTF-8 ]] && has-cmd file &&
+      [[ $(file -b --mime-encoding -- "$file") == utf-8 ]]; then
+      encoding=UTF-8
+    fi
   fi
 
   case "$encoding" in
@@ -184,16 +190,88 @@ _file_exists_and_rw() {
   }
 }
 
+_write_converted_text() {
+  local file=$1 encoding=$2 format=$3 converter=$4
+  local temp signature skip=0 status=1
+
+  if [[ $format == US-ASCII ]]; then
+    "$converter" -f "$encoding" -t US-ASCII -x 'Any-Latin; Latin-ASCII' \
+      --to-callback stop "$file"
+    return
+  fi
+
+  temp=$(mktemp) || return 1
+  if ! "$converter" -f "$encoding" -t UTF-8 "$file" >|"$temp"; then
+    rm -f -- "$temp"
+    return 1
+  fi
+
+  if [[ $format == 'UTF-8 with BOM' ]] && ! printf '\xEF\xBB\xBF'; then
+    rm -f -- "$temp"
+    return 1
+  fi
+  while signature=$(LC_ALL=C od -An -tx1 -j "$skip" -N3 "$temp"); do
+    if [[ ${signature//[[:space:]]/} != efbbbf ]]; then
+      tail -c "+$((skip + 1))" -- "$temp"
+      status=$?
+      break
+    fi
+    skip=$((skip + 3))
+  done
+  rm -f -- "$temp"
+  return "$status"
+}
+
+_convert_text_files() {
+  local format=$1 converter=$2
+  local file target encoding staged
+  local status=0
+  shift 2
+
+  for file in "$@"; do
+    if ! _file_exists_and_rw "$file"; then
+      status=1
+      continue
+    fi
+    target=$file
+    [[ $target == /* ]] || target=$PWD/$file
+    if [[ -L $target ]] && { ! target=$(realpath -- "$file") || [[ ! $target -ef $file ]]; }; then
+      printf 'Failed to resolve symlink: %s\n' "$file" >&2
+      status=1
+      continue
+    fi
+    if ! encoding=$(detect-encoding "$target"); then
+      printf 'Skipping file with unknown encoding: %s\n' "$file" >&2
+      status=1
+      continue
+    fi
+    if [[ $encoding == binary ]]; then
+      printf 'Skipping binary file: %s\n' "$file" >&2
+      status=1
+      continue
+    fi
+
+    # Preserve the target's mode and publish only a complete conversion.
+    if ! staged=$(mktemp "${target%/*}/.convert.XXXXXXXX"); then
+      status=1
+      continue
+    fi
+    if cp -p -- "$target" "$staged" &&
+      _write_converted_text "$target" "$encoding" "$format" "$converter" >|"$staged" &&
+      mv -f -- "$staged" "$target"; then
+      printf 'Converted to %s from %s: %s\n' "$format" "$encoding" "$file"
+    else
+      printf 'Failed to convert %s to %s\n' "$file" "$format" >&2
+      rm -f -- "$staged"
+      status=1
+    fi
+  done
+  return "$status"
+}
+
 _to_utf8_impl() {
-  local add_bom="$1"
+  local format=$1
   shift
-
-  local file
-  local encoding
-  local temp
-  local body
-  local signature
-
   (($# > 0)) || {
     printf 'Usage: %s FILE...\n' "${FUNCNAME[1]}" >&2
     return 2
@@ -203,106 +281,21 @@ _to_utf8_impl() {
     printf 'iconv is required.\n' >&2
     return 127
   }
-
-  for file in "$@"; do
-    _file_exists_and_rw "$file" || continue
-
-    if ! encoding=$(detect-encoding "$file"); then
-      printf 'Skipping file with unknown encoding: %s\n' \
-        "$file" >&2
-      continue
-    fi
-
-    if [[ "$encoding" == binary ]]; then
-      printf 'Skipping binary file: %s\n' "$file" >&2
-      continue
-    fi
-
-    temp=$(mktemp) || return 1
-    body=""
-
-    if ! iconv \
-      -f "$encoding" \
-      -t UTF-8 \
-      "$file" >"$temp"; then
-      printf 'iconv failed for %s using encoding %s\n' \
-        "$file" "$encoding" >&2
-
-      rm -f -- "$temp"
-      continue
-    fi
-
-    signature=$(
-      LC_ALL=C od -An -tx1 -N3 "$temp" |
-        tr -d ' \n'
-    )
-
-    if [[ "$signature" == efbbbf ]]; then
-      body=$(mktemp) || {
-        rm -f -- "$temp"
-        return 1
-      }
-
-      if ! tail -c +4 -- "$temp" >"$body"; then
-        rm -f -- "$temp" "$body"
-        continue
-      fi
-
-      mv -f -- "$body" "$temp"
-      body=""
-    fi
-
-    if ((add_bom)); then
-      body=$(mktemp) || {
-        rm -f -- "$temp"
-        return 1
-      }
-
-      if ! {
-        printf '\xEF\xBB\xBF'
-        cat -- "$temp"
-      } >"$body"; then
-        rm -f -- "$temp" "$body"
-        continue
-      fi
-
-      mv -f -- "$body" "$temp"
-      body=""
-    fi
-
-    if ! cat -- "$temp" >"$file"; then
-      printf 'Failed to overwrite: %s\n' "$file" >&2
-      rm -f -- "$temp"
-      continue
-    fi
-
-    rm -f -- "$temp"
-
-    if ((add_bom)); then
-      printf 'Converted to UTF-8 with BOM from %s: %s\n' \
-        "$encoding" "$file"
-    else
-      printf 'Converted to UTF-8 from %s: %s\n' \
-        "$encoding" "$file"
-    fi
-  done
+  _convert_text_files "$format" iconv "$@"
 }
 
 # Convert files to plain UTF-8, removing an existing BOM.
 to-utf8() {
-  _to_utf8_impl 0 "$@"
+  _to_utf8_impl UTF-8 "$@"
 }
 
 # Convert files to UTF-8 and ensure exactly one BOM is present.
 to-utf8-bom() {
-  _to_utf8_impl 1 "$@"
+  _to_utf8_impl 'UTF-8 with BOM' "$@"
 }
 
 # Transliterate text files to US-ASCII.
 to-us-ascii() {
-  local file
-  local encoding
-  local temp
   local uconv_command=""
   local brew_command=""
   local brew_candidate
@@ -346,46 +339,7 @@ to-us-ascii() {
     return 127
   }
 
-  for file in "$@"; do
-    _file_exists_and_rw "$file" || continue
-
-    if ! encoding=$(detect-encoding "$file"); then
-      printf 'Skipping file with unknown encoding: %s\n' \
-        "$file" >&2
-      continue
-    fi
-
-    if [[ "$encoding" == binary ]]; then
-      printf 'Skipping binary file: %s\n' "$file" >&2
-      continue
-    fi
-
-    temp=$(mktemp) || return 1
-
-    if ! "$uconv_command" \
-      -f "$encoding" \
-      -t US-ASCII \
-      -x 'Any-Latin; Latin-ASCII' \
-      --to-callback stop \
-      "$file" >"$temp"; then
-      printf 'uconv failed for %s using encoding %s\n' \
-        "$file" "$encoding" >&2
-
-      rm -f -- "$temp"
-      continue
-    fi
-
-    if ! cat -- "$temp" >"$file"; then
-      printf 'Failed to overwrite: %s\n' "$file" >&2
-      rm -f -- "$temp"
-      continue
-    fi
-
-    rm -f -- "$temp"
-
-    printf 'Converted to US-ASCII from %s: %s\n' \
-      "$encoding" "$file"
-  done
+  _convert_text_files US-ASCII "$uconv_command" "$@"
 }
 
 # Redirect wrappers.
