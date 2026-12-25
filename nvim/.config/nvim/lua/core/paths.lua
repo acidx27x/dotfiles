@@ -1,7 +1,7 @@
 local M = {}
 
--- common paths
-M.paths = {
+-- Default command names.
+M.defaults = {
   -- lsp tools
   ty = "ty",
   clangd = "clangd",
@@ -22,18 +22,13 @@ M.paths = {
   delta = "delta",
 }
 
--- override paths
--- basically just contains
--- return {
---   name = "path"
--- }
+-- Machine-local paths can override or add command names.
 local has_local_paths, local_paths = pcall(require, "local_paths")
-if has_local_paths and type(local_paths) == "table" then
-  for k, v in pairs(local_paths) do
-    M.paths[k] = v
-  end
-end
-
+M.paths = vim.tbl_extend(
+  "force",
+  M.defaults,
+  has_local_paths and type(local_paths) == "table" and local_paths or {}
+)
 _G.Paths = M.paths
 
 return M

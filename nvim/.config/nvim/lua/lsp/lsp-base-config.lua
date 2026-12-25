@@ -2,18 +2,11 @@ local M = {}
 local map = require("core.keymap")
 
 M.enable = function(name, filetypes)
-  local commands = {
-    clangd = "clangd",
-    neocmake = "neocmakelsp",
-    ruff = "ruff",
-    ty = "ty",
-  }
   local autocmd
   autocmd = vim.api.nvim_create_autocmd("FileType", {
     pattern = filetypes,
     callback = function()
-      local command =
-        require("core.tools").ensure_executable(name, { commands[name] }, name .. " LSP")
+      local command = require("core.tools").ensure_executable(name, nil, name .. " LSP")
       if command then
         vim.lsp.config[name].cmd[1] = command
         vim.api.nvim_del_autocmd(autocmd)

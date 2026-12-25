@@ -1,3 +1,4 @@
+local defaults = require("core.paths").defaults
 local M = {}
 
 function M.detect_mux()
@@ -15,7 +16,11 @@ function M.find_executable(key, candidates)
   if type(override) == "string" and vim.fn.executable(override) == 1 then
     return override
   end
-  for _, command in ipairs(candidates) do
+  local default = key and defaults[key]
+  if default and default ~= override and vim.fn.executable(default) == 1 then
+    return default
+  end
+  for _, command in ipairs(candidates or {}) do
     if vim.fn.executable(command) == 1 then
       return command
     end

@@ -57,8 +57,7 @@ dap.listeners.on_config["dap.expand_variable"] = function(config)
 end
 
 dap.adapters.codelldb = function(callback)
-  local command =
-    require("core.tools").ensure_executable("codelldb", { "codelldb" }, "Debug session")
+  local command = require("core.tools").ensure_executable("codelldb", nil, "Debug session")
   if not command then
     return
   end

@@ -1,4 +1,5 @@
 local map = require("core.keymap")
+local executable_defaults = require("core.paths").defaults
 local tools = require("core.tools")
 local M = {}
 
@@ -112,9 +113,9 @@ local function policy(bufnr, filetype)
 end
 
 -- Conform checks availability and reports missing formatters itself.
-local function formatter_command(name, command)
+local function formatter_command(name)
   return function()
-    return tools.find_executable(name, { command }) or command
+    return tools.find_executable(name) or executable_defaults[name]
   end
 end
 
@@ -133,9 +134,9 @@ function M.setup()
   require("conform").setup({
     formatters_by_ft = formatters_by_ft,
     formatters = {
-      ["clang-format"] = { command = formatter_command("clang-format", "clang-format") },
+      ["clang-format"] = { command = formatter_command("clang-format") },
       gersemi = {
-        command = formatter_command("gersemi", "gersemi"),
+        command = formatter_command("gersemi"),
         range_args = function(_, ctx)
           return {
             "--quiet",
@@ -145,7 +146,7 @@ function M.setup()
           }
         end,
       },
-      ruff_format = { command = formatter_command("ruff", "ruff") },
+      ruff_format = { command = formatter_command("ruff") },
     },
     default_format_opts = {
       timeout_ms = 1000,
