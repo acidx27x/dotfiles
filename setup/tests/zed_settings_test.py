@@ -1,4 +1,6 @@
 import importlib.util
+import os
+import stat
 import tempfile
 import unittest
 from pathlib import Path
@@ -79,6 +81,68 @@ class ZedSettingsTest(unittest.TestCase):
         self.assertIn('"my-agent"', active.read_text())
         self.assertIn("local", active.read_text())
 
+    def test_partial_write_preserves_settings(self):
+        active = self.settings.ACTIVE
+        shared = self.settings.SHARED
+        write_text = Path.write_text
+
+        def partial_write(path, content, *args, **kwargs):
+            write_text(path, content[:16], *args, **kwargs)
+            raise OSError("simulated partial write")
+
+        for action in (self.settings.sync, self.settings.promote):
+            with self.subTest(action=action.__name__):
+                active.unlink(missing_ok=True)
+                shared.write_text('{\n  "read_ssh_config": true\n}\n')
+                self.settings.sync()
+                active.write_text(
+                    active.read_text().replace('"proxy": ""', '"proxy": "local"')
+                )
+                edited = '{\n  "read_ssh_config": false\n}\n'
+                if action == self.settings.sync:
+                    shared.write_text(edited)
+                else:
+                    active.write_text(
+                        active.read_text().replace(
+                            '"read_ssh_config": true', '"read_ssh_config": false'
+                        )
+                    )
+                before = {path: path.read_bytes() for path in (active, shared)}
+
+                with patch.object(
+                    Path, "write_text", autospec=True, side_effect=partial_write
+                ):
+                    with self.assertRaisesRegex(OSError, "simulated partial write"):
+                        action()
+
+                self.assertEqual({path: path.read_bytes() for path in before}, before)
+                self.assertEqual(set(active.parent.iterdir()), {active, shared})
+                action()
+                self.assertIn('"proxy": "local"', active.read_text())
+                self.assertEqual(shared.read_text(), edited)
+
+    def test_sync_preserves_symlink_and_target_permissions(self):
+        self.settings.sync()
+        target = self.settings.ACTIVE
+        link = target.with_name("deployed.json")
+        try:
+            link.symlink_to(target.name)
+        except OSError as error:
+            if getattr(error, "winerror", None) == 1314:
+                self.skipTest("Windows symlink privileges are required")
+            raise
+        if os.name != "nt":
+            target.chmod(0o640)
+        self.settings.ACTIVE = link
+        self.settings.SHARED.write_text('{\n  "read_ssh_config": false\n}\n')
+
+        self.settings.sync()
+
+        self.assertEqual(link.readlink(), Path(target.name))
+        self.assertIn('"read_ssh_config": false', target.read_text())
+        if os.name != "nt":
+            self.assertEqual(stat.S_IMODE(target.stat().st_mode), 0o640)
+
     def test_promote_retry_after_shared_write_preserves_local_settings(self):
         self.settings.sync()
         active = self.settings.ACTIVE
@@ -90,14 +154,16 @@ class ZedSettingsTest(unittest.TestCase):
             .replace('"read_ssh_config": true', '"read_ssh_config": false')
         )
         active.write_text(edited)
-        write_text = Path.write_text
+        replace = Path.replace
 
-        def interrupt_active_write(path, *args, **kwargs):
-            if path == active:
+        def interrupt_active_replace(path, target):
+            if target == active.resolve():
                 raise KeyboardInterrupt
-            return write_text(path, *args, **kwargs)
+            return replace(path, target)
 
-        with patch.object(Path, "write_text", autospec=True, side_effect=interrupt_active_write):
+        with patch.object(
+            Path, "replace", autospec=True, side_effect=interrupt_active_replace
+        ):
             with self.assertRaises(KeyboardInterrupt):
                 self.settings.promote()
 

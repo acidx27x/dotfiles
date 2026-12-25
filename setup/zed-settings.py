@@ -3,7 +3,10 @@
 
 import argparse
 import hashlib
+import os
 import re
+import stat
+import tempfile
 from pathlib import Path
 
 
@@ -73,6 +76,21 @@ def render(local: str, shared: str) -> str:
     )
 
 
+def replace_settings(path: Path, content: str) -> None:
+    # Replace the target file so deployment links continue to point to it.
+    target = path.resolve()
+    fd, filename = tempfile.mkstemp(prefix=f".{target.name}.", dir=target.parent)
+    staged = Path(filename)
+    try:
+        os.close(fd)
+        staged.write_text(content, encoding="utf-8")
+        if target.exists():
+            staged.chmod(stat.S_IMODE(target.stat().st_mode))
+        staged.replace(target)
+    finally:
+        staged.unlink(missing_ok=True)
+
+
 def sync():
     shared = body(SHARED.read_text(encoding="utf-8"))
     local = DEFAULT_LOCAL
@@ -85,7 +103,7 @@ def sync():
         local += '  "agent_servers": {},\n'
     content = render(local, shared)
     if not ACTIVE.exists() or ACTIVE.read_text(encoding="utf-8") != content:
-        ACTIVE.write_text(content, encoding="utf-8")
+        replace_settings(ACTIVE, content)
         print(f"Updated {ACTIVE}")
     else:
         print("Zed settings are already in sync")
@@ -104,8 +122,8 @@ def promote():
             )
         content = "{\n" + shared + "}\n"
         body(content)
-        SHARED.write_text(content, encoding="utf-8")
-    ACTIVE.write_text(render(match["local"], shared), encoding="utf-8")
+        replace_settings(SHARED, content)
+    replace_settings(ACTIVE, render(match["local"], shared))
     print(f"Promoted shared settings to {SHARED}")
 
 
@@ -118,7 +136,7 @@ def main():
             sync()
         else:
             promote()
-    except ValueError as error:
+    except (OSError, ValueError) as error:
         parser.exit(1, f"Error: {error}\n")
 
 
