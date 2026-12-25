@@ -93,7 +93,11 @@ vim.api.nvim_create_autocmd("TermOpen", {
 vim.api.nvim_create_autocmd("VimResized", {
   group = augroup,
   callback = function()
-    vim.cmd("tabdo wincmd =")
+    for _, tab in ipairs(vim.api.nvim_list_tabpages()) do
+      vim.api.nvim_win_call(vim.api.nvim_tabpage_get_win(tab), function()
+        vim.cmd("wincmd =")
+      end)
+    end
   end,
   desc = "VimResized: auto-resize splits when window is resized",
 })
