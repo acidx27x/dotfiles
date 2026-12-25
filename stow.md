@@ -277,12 +277,21 @@ conditions manually before running it again.
 
 ## Set Up on a New Computer
 
+After Homebrew setup, add its bin directory to the current shell so the Stow preview can find the
+newly installed command. Use the executable printed in the setup's `Using Homebrew:` message as
+`brew_bin`. The example uses the standard Linux path. On Apple Silicon macOS, use
+`/opt/homebrew/bin/brew`.
+
 <!-- dprint-ignore -->
 ```bash
 git clone https://github.com/acidx27x/dotfiles.git ~/dotfiles
 cd ~/dotfiles
 
 ./setup/homebrew.sh
+brew_bin=/home/linuxbrew/.linuxbrew/bin/brew
+brew_prefix=$("$brew_bin" --prefix)
+export PATH="$brew_prefix/bin:$PATH"
+
 ./setup/rust.sh
 python3 setup/zed-settings.py sync
 

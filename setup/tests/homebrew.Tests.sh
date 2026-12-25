@@ -101,7 +101,7 @@ reject 1 'current architecture: x86_64' 'native arm64 shell' TEST_ARCH=x86_64 "$
 [[ ! -s $calls && ! -e $target/.config ]]
 run TEST_ARCH=arm64 "${entry[@]}" --dry-run
 grep -Fq "Using Homebrew: $standard/bin/brew" "$stderr"
-rm "$tools/uname"
+mv "$tools/uname" "$fixture/uname"
 
 for phase in incomplete published; do
   mkdir -p "$marker"
@@ -203,4 +203,43 @@ reject 1 "Installer finished but $standard/bin/brew is missing" 'Set HOMEBREW_BR
   SKIP_INSTALL=1 "${entry[@]}"
 run HOMEBREW_PREFIX="$standard" "${entry[@]}"
 [[ $(tail -1 "$calls") == "$standard/bin/brew"$'\tbundle --global --no-upgrade' ]]
+
+# Continue from a fresh parent shell that cannot find a system Stow.
+mv "$fixture/uname" "$tools/uname"
+for command_name in bash cat cp dirname ln mktemp rm; do
+  ln -s "$(type -P "$command_name")" "$tools/$command_name"
+done
+for platform in Linux Darwin; do
+  continuation_home="$fixture/$platform home"
+  case "$platform" in
+    Linux) continuation_prefix="$fixture/Linux/home/linuxbrew/.linuxbrew" ;;
+    Darwin) continuation_prefix="$fixture/Darwin/opt/homebrew" ;;
+  esac
+  mkdir -p "$continuation_home" "$continuation_prefix/bin"
+  cp "$fixture/saved-brew" "$continuation_prefix/../saved-brew"
+
+  # shellcheck disable=SC2016 # The fixture shell expands its own variables.
+  run HOME="$continuation_home" PATH="$tools" TEST_STANDARD="$continuation_prefix" \
+    TEST_PLATFORM="$platform" TEST_ARCH=arm64 "$BASH" -c '
+      set -eu
+      "$BASH" "$1"
+      [[ -x "$TEST_STANDARD/bin/stow" ]]
+      status=0
+      "$2" deploy --dry-run --package brew || status=$?
+      [[ $status == 127 ]]
+
+      # Initialize the caller as documented in stow.md.
+      brew_bin="$TEST_STANDARD/bin/brew"
+      brew_prefix=$("$brew_bin" --prefix)
+      export PATH="$brew_prefix/bin:$PATH"
+      [[ $(command -v stow) == "$brew_prefix/bin/stow" ]]
+      "$2" deploy --dry-run --package brew
+    ' bash "$repo/setup/homebrew.sh" "$repo/setup/stow.sh" || {
+    cat "$stderr" >&2
+    exit 1
+  }
+  grep -Fq 'Required command not found: stow' "$stderr"
+  grep -Fq 'Dry run complete; no changes were applied.' "$stderr"
+done
+
 printf 'Personal Homebrew setup fixture passed.\n'
