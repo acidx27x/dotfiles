@@ -17,31 +17,6 @@ vim.api.nvim_create_autocmd("BufWritePre", {
   desc = "BufWritePre: keep one final newline",
 })
 
--- Change cwd on enter
--- vim.api.nvim_create_autocmd("VimEnter", {
---   group = augroup,
---   once = true,
---   callback = function()
---     local argv = vim.fn.argv()
---     if #argv > 0 then
---       local target = argv[1]
---       local path = vim.fn.fnamemodify(target, ":p")
---       if path:match("^oil://") then
---         return
---       end
---
---       local dir
---       if vim.fn.isdirectory(path) == 1 then
---         dir = path
---       else
---         dir = vim.fn.fnamemodify(path, ":h")
---       end
---
---       vim.cmd("cd " .. vim.fn.fnameescape(dir))
---     end
---   end,
--- })
-
 vim.api.nvim_create_autocmd("DirChanged", {
   group = augroup,
   callback = function()
@@ -102,40 +77,8 @@ vim.api.nvim_create_autocmd("VimResized", {
   desc = "VimResized: auto-resize splits when window is resized",
 })
 
--- Auto-session preserves workspace folds and cursors; keep per-file views disabled.
---[[
-local function is_file_buffer(bufnr)
-  return vim.bo[bufnr].buftype == "" and vim.api.nvim_buf_get_name(bufnr) ~= ""
-end
-
-local function should_persist_view(bufnr)
-  return is_file_buffer(bufnr)
-    and not vim.wo.diff
-    and not vim.g.SessionLoad
-end
-
--- Keep per-file views separate from diff layouts and session restoration.
-vim.api.nvim_create_autocmd("BufWinLeave", {
-  group = augroup,
-  callback = function(args)
-    if should_persist_view(args.buf) then
-      vim.cmd.mkview()
-    end
-  end,
-  desc = "BufWinLeave: save file-buffer view",
-})
-vim.api.nvim_create_autocmd("BufWinEnter", {
-  group = augroup,
-  callback = function(args)
-    if should_persist_view(args.buf) then
-      pcall(vim.cmd.loadview)
-    end
-  end,
-  desc = "BufWinEnter: load file-buffer view",
-})
-]]
-
--- Return to last edit position when opening files
+-- Auto-session preserves workspace folds and cursors.
+-- For an individual file, return to its last edit position.
 vim.api.nvim_create_autocmd("BufReadPost", {
   group = augroup,
   callback = function()
