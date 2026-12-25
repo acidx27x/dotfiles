@@ -1,7 +1,19 @@
 #!/usr/bin/env bash
-# ~/.config/tmux/scripts/sessionx-shell.sh — forget the restore target after a SessionX deletion.
+# ~/.config/tmux/scripts/sessionx-shell.sh — sync SessionX reloads and deletions with Persist.
+
+# Only our launcher can restore saved rows. Stock SessionX parses the colon as a window separator.
+if [[ "$1" == --with-saved ]]; then
+  shift
+  case "$1" in
+    'cat /tmp/sessionx-branches-'* | */sessions_with_branches.sh | */reload_sessions.sh | \
+      *'tmux list-sessions |'*)
+      bash "$HOME/.config/tmux/scripts/snapshots.sh" saved
+      ;;
+  esac
+fi
 
 case "$1" in
+  *"tmux kill-session -t 'saved:'"* | *"tmux rename-session -t 'saved:'"*) exit 0 ;;
   --kill-session)
     session=$2
     last=''

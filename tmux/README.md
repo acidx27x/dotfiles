@@ -65,9 +65,9 @@ Press **Ctrl+b, Space** to open which-key, then use:
 | P, i / u / c | TPM install / update / remove unused plugins          |
 | T            | Ukiyo statusline settings                             |
 
-Continuum periodically saves all sessions while the statusline is active and restores saved sessions
-on server startup. The Backup menu saves and restores the current session. Reload with **Ctrl+b, r**
-after editing the menu configuration.
+Continuum periodically saves running sessions while the statusline is active. Pick a saved session
+in SessionX to restore it. The Backup menu saves and restores the current session. Reload with
+**Ctrl+b, r** after editing the menu configuration.
 
 ## File browser popups
 
@@ -141,16 +141,29 @@ in pane index order.
 
 Press **Ctrl+b, Shift+b** to browse tmux-persist snapshots in a 90% × 60% popup. The list groups
 snapshots by session name, with newest timestamps first within each session. A `●` marks that
-session's automatic restore target. The preview shows saved windows, panes, and working directories.
+session's restore target in SessionX. The preview shows saved windows, panes, and working
+directories. The picker marks unreadable archives and incomplete layouts as `corrupted`. You can
+delete them with **Alt+Backspace**. The picker, SessionX and **Ctrl+b, Shift+r** block restoration
+of these snapshots.
+
+Manual saves and Continuum use the same script. It writes each new snapshot in a temporary directory
+and checks the archive and session layout before changing the restore target. If writing or
+validating a snapshot fails, the script discards the temporary files and leaves that session's
+previous target and history intact.
+
+Each successful save keeps the **five newest valid snapshots** of that session. The first save after
+deployment removes older valid versions, including any from before this change. Damaged snapshots
+stay available for manual deletion and do not count toward the five. Closed sessions keep their
+history until you save them again. Reload with **Ctrl+b, r** to update Continuum's save path.
 
 - **Ctrl+s** saves the session that opened the picker and refreshes the list, even when it is empty.
 - **Tab / Shift+Tab** marks or unmarks a snapshot and moves down or up.
-- **Enter** asks before restoring one selected snapshot and makes it that session's automatic
-  restore target. Selecting several snapshots shows a reminder to choose only one.
+- **Enter** asks before restoring one selected snapshot and makes it that session's restore target.
+  Selecting several snapshots shows a reminder to choose only one.
 - **Alt+Backspace** opens a review of the marked snapshots, or the highlighted snapshot if none are
-  marked. Press **Y** to delete or **Esc** to cancel. If a session's automatic restore target was
-  deleted, its newest remaining snapshot takes over. If none remain, the target is cleared. Running
-  sessions stay open. Deleting history for a session without a target leaves it without one.
+  marked. Press **Y** to delete or **Esc** to cancel. If a session's restore target was deleted, its
+  newest valid snapshot takes over. If none remain, the target is cleared. Running sessions stay
+  open. Deleting history for a session without a target leaves it without one.
 - **Esc** closes the picker.
 
 Restoring adds missing windows and panes to the selected session, creating the session if needed.
@@ -175,9 +188,8 @@ present in the shared legacy archive. The legacy files stay in place. The picker
 versions and new tmux-persist snapshots. After verifying the import, use **Ctrl+b, Space, P, c** to
 remove the unused Resurrect plugin through TPM.
 
-Continuum uses tmux-persist's compatibility scripts for its periodic save and server-start restore.
-tmux-persist's detach and session-creation hooks are disabled to keep that schedule. Persist prunes
-snapshots older than 30 days from active histories, without Resurrect's minimum of five backups.
+Server-start restore, restore on session creation and save on detach are disabled. The five-snapshot
+limit replaces the previous 30-day cutoff.
 
 ## Session picker
 
@@ -191,11 +203,13 @@ preview occupying 60% of the picker and Git branch labels enabled.
 | Ctrl+b, Space, s | Open SessionX through which-key                     |
 | Ctrl+b, F        | Open the default tmux-fzf launcher                  |
 
-SessionX initially lists running sessions. **Enter** switches to the selected session; typing an
-unused name and pressing **Enter** creates a session. **Esc** cancels. In the picker:
+SessionX lists running sessions and marks closed sessions with a restore target as `saved: NAME`.
+**Enter** switches to a running session or restores just the selected saved session. The preview
+shows the saved layout without launching it. Type an unused name and press **Enter** to create a
+session. **Esc** cancels without restoring anything.
 
-- **Ctrl+r** renames the highlighted session. **Alt+Backspace** kills it and clears its automatic
-  restore target. Its saved versions remain available in the snapshot picker.
+- **Ctrl+r** renames a running session. **Alt+Backspace** kills it and clears its restore target.
+  Its history remains available in the snapshot picker. Both keys leave saved entries alone.
 - **Alt+z** browses zoxide directories; selecting a directory creates or switches to its session.
 - **Alt+b** returns to the session list.
 - **Ctrl+w** lists windows; **Ctrl+t** changes the preview to a session/window tree.
@@ -214,16 +228,18 @@ preview in wide terminals.
 The Bash and Zsh `tmux` wrapper opens SessionX when called without arguments outside tmux. Calls
 with arguments, calls inside tmux, and calls without the SessionX script installed run tmux
 normally. Use `command tmux` to bypass the wrapper. Starting through the picker creates an initial
-session, which remains running if you select another session; **Esc** stays in the initial session.
+session, which remains running if you select another session. The wrapper skips numbers that already
+have saved snapshots so a new session won't hide a saved `0`.
 
 Deploy the configuration from the repository root:
 
 ```bash
-./setup/stow.sh deploy --package tmux
+./setup/stow.sh deploy --package tmux,bash,zsh
 ```
 
-The existing Bash or Zsh package must also be deployed for its fzfrc. SessionX requires `fzf`, with
-`zoxide` on `PATH` for directory browsing. If TPM is not installed yet:
+Include only the shells you use. Start a new shell to load the updated wrapper and reload tmux with
+**Ctrl+b, r**. SessionX requires `fzf`, with `zoxide` on `PATH` for directory browsing. If TPM is
+not installed yet:
 
 ```bash
 git clone --depth=1 https://github.com/tmux-plugins/tpm ~/.tmux/plugins/tpm

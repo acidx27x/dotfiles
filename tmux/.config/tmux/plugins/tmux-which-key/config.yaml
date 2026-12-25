@@ -55,7 +55,7 @@ items:
         command: 'run-shell -b "TMUX_FZF_CLIENT=#{client_tty} $HOME/.tmux/plugins/tmux-fzf/scripts/window.sh switch"'
   - name: Sessions (SessionX)
     key: s
-    command: 'run-shell "$HOME/.tmux/plugins/tmux-sessionx/scripts/sessionx.sh"'
+    command: 'run-shell "bash \\"$HOME/.config/tmux/scripts/sessionx.sh\\""'
   - name: Previous session
     key: C-l
     command: switch-client -l

@@ -6,7 +6,11 @@ tmux() {
   local sessionx="$HOME/.tmux/plugins/tmux-sessionx/scripts/sessionx.sh"
 
   if (($# == 0)) && [[ -z ${TMUX:-} && -x "$sessionx" ]]; then
-    command tmux new-session \; run-shell -b "\"\$HOME/.tmux/plugins/tmux-sessionx/scripts/sessionx.sh\""
+    local picker="\"\$HOME/.tmux/plugins/tmux-sessionx/scripts/sessionx.sh\""
+    if [[ -r "$HOME/.config/tmux/scripts/sessionx.sh" ]]; then
+      picker="bash \"\$HOME/.config/tmux/scripts/sessionx.sh\" #{q:session_name}"
+    fi
+    command tmux new-session \; run-shell -b "$picker"
   else
     command tmux "$@"
   fi
