@@ -7,40 +7,25 @@ local M = {}
 function M.get()
   local winid = vim.api.nvim_get_current_win()
   local bufnr = vim.api.nvim_win_get_buf(winid)
-  local wininfo = vim.fn.getwininfo(vim.api.nvim_get_current_win())[1]
+  local wininfo = vim.fn.getwininfo(winid)[1]
   if not wininfo then
     return ""
   end
 
-  local signcol_setting = vim.wo.signcolumn
-  local sign_width = 0
-  if signcol_setting == "yes" or signcol_setting == "auto" then
-    sign_width = 2
-  elseif signcol_setting:match("%d") then
-    sign_width = tonumber(signcol_setting)
-  end
-
-  local total_off = wininfo.textoff or 0
-  local num_width = total_off - sign_width
-  if num_width < 0 then
-    num_width = 0
-  end
-
-  local sign_pad = string.rep(" ", sign_width)
-  local num_pad = string.rep(" ", num_width)
-
-  local format = ""
+  -- Measure the sign field separately to keep the gutter's highlights.
+  local sign = vim.api.nvim_eval_statusline("%s", { winid = winid, use_statuscol_lnum = 1 })
+  local sign_width = math.min(sign.width, wininfo.textoff)
+  local padding = ("%%#SignColumn#%s%%#LineNr#%s"):format(
+    string.rep(" ", sign_width),
+    string.rep(" ", wininfo.textoff - sign_width)
+  )
 
   local dir = require("oil").get_current_dir(bufnr)
-  if dir then
-    dir = "cwd: " .. vim.fn.fnamemodify(dir, ":~")
-    format = "%%#SignColumn#%s%%#LineNr#%s%%#WinBar#%s%%*"
-  else
-    dir = ""
-    format = "%%#SignColumn#%s%%#LineNr#%s%%#LineNr#%s"
+  if not dir then
+    return padding
   end
-
-  return string.format(format, sign_pad, num_pad, dir)
+  local path = vim.fn.fnamemodify(dir, ":~"):gsub("%%", "%%%%")
+  return padding .. "%#WinBar#cwd: " .. path .. "%*"
 end
 
 -- The winbar statusline expression calls this global through v:lua when Oil draws a window.
