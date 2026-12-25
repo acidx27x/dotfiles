@@ -174,8 +174,15 @@ end
 local selection_ns = vim.api.nvim_create_namespace("conform-visual-selection")
 
 map({ "n", "v" }, "<leader>cf", function()
-  local conform = require("conform")
   local mode = vim.fn.mode()
+  if mode == "\22" then
+    vim.notify(
+      "Visual formatting requires a characterwise or linewise selection",
+      vim.log.levels.WARN
+    )
+    return
+  end
+  local conform = require("conform")
   if mode ~= "v" and mode ~= "V" then
     conform.format({ async = false })
     return

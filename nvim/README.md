@@ -214,9 +214,13 @@ clipboard contents, paste with the terminal shortcut in Insert mode.
 
 ## Formatting
 
-`<Space>cf` formats the buffer or Visual selection. Manual saves format by default. Autosaves skip
-formatting. C/C++ prefers clangd with clang-format as fallback, Python prefers Ruff's LSP with
-`ruff format` as fallback, and CMake and Lua use Gersemi and StyLua.
+`<Space>cf` formats the buffer or a characterwise or linewise Visual selection. In Visual block mode
+it warns and leaves the buffer unchanged. For formatters without range support, Conform may include
+adjacent lines in the same diff hunk.
+
+Manual saves format by default. Autosaves skip formatting. C/C++ prefers clangd with clang-format as
+fallback, Python prefers Ruff's LSP with `ruff format` as fallback, and CMake and Lua use Gersemi
+and StyLua.
 
 Put `.nvim.json` in the project directory. Each named buffer uses the closest ancestor file. This
 example turns off format-on-save except for C++ and formats that filetype with clang-format alone.
