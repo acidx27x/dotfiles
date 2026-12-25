@@ -184,12 +184,19 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("host", choices=("nvim", "zed"))
     parser.add_argument("tool", choices=launchers)
-    parser.add_argument("cwd", type=Path)
+    parser.add_argument(
+        "cwd", type=Path, nargs="?", help="working directory (required for Neovim)"
+    )
     parser.add_argument("--server")
     parser.add_argument("--window", type=int)
     parser.add_argument("--nvim")
     parser.add_argument("--selection-file", type=Path)
     args = parser.parse_args()
+    if args.cwd is None:
+        if args.host == "nvim":
+            parser.error("Neovim requires a working directory (cwd)")
+        args.cwd = Path(os.environ.get("ZED_DIRNAME") or ".")
+
     tool = executable(args.tool)
     if args.host == "nvim" and args.selection_file and args.tool != "lazygit":
         editor = {"host": "nvim", "selection": args.selection_file.absolute()}

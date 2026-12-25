@@ -4,7 +4,7 @@
     "command": "python3",
     "args": [
       "-c",
-      "\"import os, runpy, sys; from pathlib import Path; sys.argv.append(os.getenv('ZED_DIRNAME') or '.'); runpy.run_path(str(Path.home() / '.config/dotfiles/tui.py'), run_name='__main__')\"",
+      "\"import runpy; from pathlib import Path; runpy.run_path(str(Path.home() / '.config/dotfiles/tui.py'), run_name='__main__')\"",
       "zed",
       "broot"
     ],
@@ -16,7 +16,7 @@
     "command": "python3",
     "args": [
       "-c",
-      "\"import os, runpy, sys; from pathlib import Path; sys.argv.append(os.getenv('ZED_DIRNAME') or '.'); runpy.run_path(str(Path.home() / '.config/dotfiles/tui.py'), run_name='__main__')\"",
+      "\"import runpy; from pathlib import Path; runpy.run_path(str(Path.home() / '.config/dotfiles/tui.py'), run_name='__main__')\"",
       "zed",
       "yazi"
     ],
@@ -28,7 +28,7 @@
     "command": "python3",
     "args": [
       "-c",
-      "\"import os, runpy, sys; from pathlib import Path; sys.argv.append(os.getenv('ZED_DIRNAME') or '.'); runpy.run_path(str(Path.home() / '.config/dotfiles/tui.py'), run_name='__main__')\"",
+      "\"import runpy; from pathlib import Path; runpy.run_path(str(Path.home() / '.config/dotfiles/tui.py'), run_name='__main__')\"",
       "zed",
       "lazygit"
     ],
