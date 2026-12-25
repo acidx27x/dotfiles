@@ -193,9 +193,19 @@ setopt PROMPT_SUBST
 # The path module loads local_paths.zsh before the numbered tool modules.
 _source_conf_dirs "$_zsh_config_dir/conf.d/local_paths.zsh" "$_zsh_config_dir/conf.d" || true
 
-# Machine-specific configuration, loaded afterward so it can override
-# settings from conf.d.
-source-conf-dirs "$_zsh_config_dir/conf.local.d" || true
+# Discover machine-local modules in lexical order, then source them at startup
+# scope so their option changes persist.
+() {
+  emulate -L zsh
+  local LC_ALL=C
+  _zsh_local_modules=("$_zsh_config_dir"/conf.local.d/*.zsh(N))
+}
+for _zsh_local_module in "${_zsh_local_modules[@]}"; do
+  [[ -f $_zsh_local_module && -r $_zsh_local_module ]] || continue
+  source "$_zsh_local_module" ||
+    print -u2 -- "WARNING, ${${(%):-%x}:t}: ${_zsh_local_module:t} source failed"
+done
+unset _zsh_local_module _zsh_local_modules
 
 # ---------------------------------------------------------------------------
 # Optional zsh builtins

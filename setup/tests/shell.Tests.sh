@@ -181,6 +181,19 @@ if shell_bin=$(command -v zsh); then
   printf '%s\n' '" " magic-space' '"^J" down-line-or-history' >"$fixture/expected"
   cmp -s "$fixture/expected" "$fixture/stdout" || fail 'native bindings did not load'
   printf '[PASS] Zsh startup without vi-mode completed.\n'
+
+  local_modules="$profile_home/.config/zsh/conf.local.d"
+  mkdir -p "$local_modules"
+  printf 'print LATE=$options[null_glob]\n' >"$local_modules/90-second.zsh"
+  printf 'print EARLY\nsetopt NULL_GLOB\n' >"$local_modules/10-first.zsh"
+  printf 'return 1\n' >"$local_modules/50-error.zsh"
+  printf 'setopt GLOB_DOTS\n' >"$profile_home/.config/zsh/conf.d/98-isolated.zsh"
+  run_zsh_profile 'print -r -- "null_glob=$options[null_glob] glob_dots=$options[glob_dots]"' ||
+    fail 'startup with local modules failed'
+  printf '%s\n' EARLY LATE=on 'null_glob=on glob_dots=off' >"$fixture/expected"
+  cmp -s "$fixture/expected" "$fixture/stdout" || fail 'local options did not persist in order'
+  grep -Fq '50-error.zsh source failed' "$fixture/stderr" || fail 'missing local module warning'
+  printf '[PASS] Zsh local module options completed.\n'
 else
   printf '[SKIP] Zsh is unavailable.\n'
 fi
