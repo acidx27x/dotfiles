@@ -5,7 +5,13 @@
 # Clone https://github.com/junegunn/fzf-git.sh.git to conf.local.d
 # and create link inside: ln -s fzf-git.sh/fzf-git.sh 02-fzf-git.bash
 
-export FZF_DEFAULT_OPTS_FILE="$XDG_CONFIG_HOME/bash/fzfrc"
+if [[ -f "$XDG_CONFIG_HOME/bash/fzfrc" && -r "$XDG_CONFIG_HOME/bash/fzfrc" ]]; then
+  export FZF_DEFAULT_OPTS_FILE="$XDG_CONFIG_HOME/bash/fzfrc"
+elif [[ -f "$_bash_config_dir/fzfrc" && -r "$_bash_config_dir/fzfrc" ]]; then
+  export FZF_DEFAULT_OPTS_FILE="$_bash_config_dir/fzfrc"
+else
+  unset FZF_DEFAULT_OPTS_FILE
+fi
 
 if ! has-cmd fzf; then
   return 0

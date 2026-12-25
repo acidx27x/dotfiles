@@ -27,6 +27,7 @@ run_profile() {
   local script=$1
   shift
   env -i HOME="$profile_home" PATH="$fixture/bin" LC_ALL=C TERM=xterm \
+    XDG_CONFIG_HOME="${profile_xdg:-}" \
     SHELL="$shell_bin" TMPDIR="$fixture/tmp" "$shell_bin" --noprofile --noediting \
     "${shell_options[@]}" -ic "$script" shell-profile-fixture "$@" \
     >"$fixture/stdout" 2>"$fixture/stderr"
@@ -122,3 +123,35 @@ for shell_name in bash brush; do
   [[ ${mode_after%% *} == "${mode_before%% *}" ]] || fail 'conversion changed file permissions'
   printf '[PASS] %s conversion tests completed.\n' "$shell_name"
 done
+
+assert_fzf_options() {
+  local expected=$1
+  run_profile '
+    printf "%s\n" "${FZF_DEFAULT_OPTS_FILE-unset}"
+    fzf --version
+  ' || fail "fzf failed with expected options path $expected"
+  if grep -Eq 'FZF_DEFAULT_OPTS_FILE|fzf init failed|02-fzf\.bash source failed' "$fixture/stderr"; then
+    fail 'fzf emitted an error during startup or invocation'
+  fi
+  printf '%s\n' "$expected" "$fzf_version" >"$fixture/expected"
+  cmp -s "$fixture/expected" "$fixture/stdout" || fail "fzf did not select $expected"
+}
+
+shell_name=bash
+shell_bin=$(command -v bash)
+profile_home="$fixture/bash home"
+shell_options=(--rcfile "$profile_home/.bashrc")
+fzf_bin=$(command -v fzf) || fail 'fzf is required for the options-path tests'
+fzf_version=$(env -i HOME="$profile_home" "$fzf_bin" --version)
+ln -s "$fzf_bin" "$fixture/bin/fzf"
+profile_xdg="$fixture/Dev Config"
+override="$profile_xdg/bash/fzfrc"
+deployed="$profile_home/.config/bash/fzfrc"
+mkdir -p "${override%/*}"
+printf '%s\n' '--height=50%' >"$override"
+assert_fzf_options "$override"
+rm "$override"
+assert_fzf_options "$deployed"
+rm "$deployed"
+assert_fzf_options unset
+printf '[PASS] Bash fzf options-path tests completed.\n'
