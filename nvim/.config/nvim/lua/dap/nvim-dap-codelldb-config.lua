@@ -91,7 +91,7 @@ local attach = {
   type = "codelldb",
   request = "attach",
 
-  program = "${command:pickProcess}",
+  pid = require("dap.utils").pick_process,
   args = {}, -- TODO get input from user
   cwd = "${workspaceFolder}",
   waitFor = true,
