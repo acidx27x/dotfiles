@@ -133,11 +133,11 @@ another pane without changing tabs, and `Alt+Arrow` resizes a pane; both return 
 | Tmux    | `Ctrl+B`              | Send a literal `Ctrl+A` to the pane                     |
 
 The Inbox shows panes that need attention across sessions. Its live preview lets you inspect or
-interact with a pane before switching to it. Within the session manager, `Tab` switches between
-the session list and Inbox. See the [Inbox guide](https://zellij.dev/documentation/inbox.html).
+interact with a pane before switching to it. Within the session manager, `Tab` switches between the
+session list and Inbox. See the [Inbox guide](https://zellij.dev/documentation/inbox.html).
 
-`Enter` or `Esc` returns from most modes to Normal. In a rename prompt, `Enter` accepts the name
-and `Esc` restores the old name and returns to Pane, Tab or Session mode. `Ctrl+C` returns to Normal
+`Enter` or `Esc` returns from most modes to Normal. In a rename prompt, `Enter` accepts the name and
+`Esc` restores the old name and returns to Pane, Tab or Session mode. `Ctrl+C` returns to Normal
 from rename prompts. In Scroll and Search modes, `Ctrl+C` jumps to the bottom of scrollback and
 returns to Normal.
 

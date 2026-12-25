@@ -13,7 +13,8 @@ if (Test-Command starship) {
             $directoryUri.Host = [System.Environment]::MachineName
           }
           $host.UI.Write("$([char]27)]7;$($directoryUri.Uri.AbsoluteUri)$([char]27)\")
-        } else {
+        }
+        else {
           $host.UI.Write("$([char]27)]9;9;`"$($location.ProviderPath)`"$([char]27)\")
         }
       }

@@ -97,9 +97,9 @@ review, not as a direct replacement for the versionless tracked list.
 
 After package import and module setup succeed, `setup\scoop.ps1` imports
 `apps\7zip\current\install-context.reg` from the Scoop user root. This registers 7-Zip's native
-Explorer menu and drag-and-drop handlers for the current user. Each run enables the cascading
-7-Zip submenu and its icons. If registration fails, setup stops before replacing the existing
-Nilesoft menu.
+Explorer menu and drag-and-drop handlers for the current user. Each run enables the cascading 7-Zip
+submenu and its icons. If registration fails, setup stops before replacing the existing Nilesoft
+menu.
 
 ### Nilesoft Shell
 
@@ -350,11 +350,11 @@ a managed role path stops setup. The user config remains writable for trusted pr
 migrations, notices, and other machine-local settings.
 
 For Windows, the installer omits Unix absolute read paths but preserves the base config's
-`":root" = "deny"` rule, workspace write access, explicit runtime and tool grants, and sensitive-file
-deny rules. The config explicitly selects the MXC sandbox, which requires a compatible, up-to-date
-Windows 11 installation. The legacy elevated sandbox requires root read access, and the unelevated
-sandbox cannot enforce this profile. Do not switch to either or grant broad reads to make setup work.
-Use Codex inside WSL2 if native MXC is unavailable.
+`":root" = "deny"` rule, workspace write access, explicit runtime and tool grants, and
+sensitive-file deny rules. The config explicitly selects the MXC sandbox, which requires a
+compatible, up-to-date Windows 11 installation. The legacy elevated sandbox requires root read
+access, and the unelevated sandbox cannot enforce this profile. Do not switch to either or grant
+broad reads to make setup work. Use Codex inside WSL2 if native MXC is unavailable.
 
 Verify native compatibility from a project directory before starting a new session:
 
@@ -364,8 +364,8 @@ codex -c windows.sandbox=mxc sandbox --include-managed-config `
 ```
 
 Expect `MXC_OK` and exit code 0. This checks startup, not isolation; also verify that a harmless
-file outside the allowed paths cannot be read. Remove any legacy sandbox override in the user
-config that conflicts with the installed MXC selection.
+file outside the allowed paths cannot be read. Remove any legacy sandbox override in the user config
+that conflicts with the installed MXC selection.
 
 Normal users can read the installed file but cannot modify it under the default `ProgramData`
 permissions. Run the script elevated again after changing the tracked base. Do not use
