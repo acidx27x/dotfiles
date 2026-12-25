@@ -108,13 +108,22 @@ Setup deploys [shell.nss](windows/nilesoft-shell/shell.nss) to
 terminal paths and writes in place to preserve Scoop's hard link. The first overwrite saves the
 previous file as `persist\nilesoft-shell\shell.nss.bak`.
 
+After a fresh install, finish the non-elevated bootstrap and check that `shell.nss` exists at the
+path printed by setup. Open a new PowerShell window **as administrator** and
+[register Nilesoft Shell once](https://nilesoft.org/docs/installation#scoop). This restarts Windows
+Explorer, so finish any file transfers first.
+
+```powershell
+shell -register -restart
+```
+
 The Terminal submenu keeps Command Prompt and Windows PowerShell. It adds PowerShell 7, WezTerm,
 Windows Terminal, Windows Terminal Preview and Git Bash when their Scoop executables exist. The
 packaged Windows Terminal remains a fallback. Hold Shift when choosing a launcher to run it as
 administrator. Skip the optional Scoop context menu registry imports for these launchers.
 
-Rerunning setup overwrites local edits. To keep changes, edit the repository file and rerun
-`setup\scoop.ps1`. Dotter leaves this file alone.
+For later changes, edit the repository file and rerun `setup\scoop.ps1` without elevation. Setup
+overwrites local edits and Dotter leaves this file alone.
 [Ctrl+right-click the desktop](https://www.nilesoft.org/docs/get-started) to reload the menu.
 
 ## Deploy Dotfiles
