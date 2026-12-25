@@ -9,6 +9,12 @@ bindkey -M menuselect '^J' down-line-or-history
 bindkey -M menuselect '^K' up-line-or-history
 bindkey -M menuselect '^L' forward-char
 
+autoload -Uz edit-command-line
+zle -N edit-command-line
+
+# The following bindings depend on zsh-vi-mode.
+(($+functions[zvm_bindkey] && $+functions[zvm_define_widget])) || return 0
+
 # Keep unfinished commands in one editable buffer instead of opening PS2.
 _zvm_accept_line() {
   emulate -L zsh -o extended_glob
@@ -68,9 +74,6 @@ zvm_bindkey viins '^[d' kill-word
 zvm_bindkey viins '^[^?' backward-kill-word
 
 # zvm edit buffer workaround
-autoload -Uz edit-command-line
-zle -N edit-command-line
-
 _my_edit_command_line() {
   zle edit-command-line || return
 }

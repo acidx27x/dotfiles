@@ -19,7 +19,10 @@ copy_profiles() {
 
 fail() {
   printf '[FAIL] %s: %s\n' "$shell_name" "$*" >&2
-  cat "$fixture/stdout" "$fixture/stderr" "$profile_home/diagnostics" >&2
+  cat "$fixture/stdout" "$fixture/stderr" >&2
+  if [[ -f "$profile_home/diagnostics" ]]; then
+    cat "$profile_home/diagnostics" >&2
+  fi
   exit 1
 }
 
@@ -155,3 +158,29 @@ assert_fzf_options "$deployed"
 rm "$deployed"
 assert_fzf_options unset
 printf '[PASS] Bash fzf options-path tests completed.\n'
+rm "$fixture/bin/fzf"
+
+run_zsh_profile() {
+  env -i HOME="$profile_home" ZDOTDIR="$profile_home" PATH="$fixture/bin" LC_ALL=C TERM=xterm \
+    SHELL="$shell_bin" TMPDIR="$fixture/tmp" "$shell_bin" -dic "$@" \
+    >"$fixture/stdout" 2>"$fixture/stderr"
+}
+
+shell_name=zsh
+if shell_bin=$(command -v zsh); then
+  profile_home="$fixture/zsh home"
+  copy_profiles "$profile_home" zsh
+  printf '# Simulate a host without Homebrew initialization.\n' \
+    >"$profile_home/.config/zsh/homebrew.zsh"
+  printf '# Simulate a host without the optional vi-mode plugin.\n' \
+    >"$profile_home/.config/zsh/conf.d/01-vi-mode.zsh"
+  run_zsh_profile "bindkey ' '; bindkey -M menuselect '^J'" || fail 'minimal startup failed'
+  if grep -Eq 'command not found: zvm_|99-keybindings\.zsh source failed' "$fixture/stderr"; then
+    fail 'minimal startup emitted a plugin binding error'
+  fi
+  printf '%s\n' '" " magic-space' '"^J" down-line-or-history' >"$fixture/expected"
+  cmp -s "$fixture/expected" "$fixture/stdout" || fail 'native bindings did not load'
+  printf '[PASS] Zsh startup without vi-mode completed.\n'
+else
+  printf '[SKIP] Zsh is unavailable.\n'
+fi
