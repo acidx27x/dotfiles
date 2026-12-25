@@ -96,6 +96,16 @@ set_latest() {
   fi
 }
 
+rollback_restore_target() (
+  local last=$1 target=$2 previous=$3
+  tmux wait-for -L persist-save || exit
+  trap 'tmux wait-for -U persist-save' EXIT
+  # A save may have published a newer target during restore.
+  if [[ "$(readlink "$last")" == "$target" ]]; then
+    set_latest "$last" "$previous"
+  fi
+)
+
 delete_snapshot() {
   local file=$1 session last candidate newest='' was_latest=false
   session=$(snapshot_session "${file##*/}")
@@ -309,7 +319,7 @@ save_session_snapshot() {
 
 browse() {
   local caller=$1 save_script restore_script snapshot_dir selection action file session last
-  local self preview_command preview_label_command header row previous status notice=''
+  local self preview_command preview_label_command header row previous notice=''
   local -a files rows picker_options
   if ! command -v fzf >/dev/null 2>&1; then
     printf '%s: fzf is required.\n' "${BASH_SOURCE[0]}" >&2
@@ -394,17 +404,14 @@ browse() {
             readlink "$last" || true
             set_latest "$last" "$file"
           ) || exit
-          bash "$restore_script" "$session" && exit 0
-          status=$?
-          (
-            tmux wait-for -L persist-save || exit
-            trap 'tmux wait-for -U persist-save' EXIT
-            # A save may have published a newer target while the restore was running.
-            if [[ "$(readlink "$last")" == "$file" ]]; then
-              set_latest "$last" "$previous"
-            fi
-          ) || printf 'Could not restore the previous snapshot target for %s.\n' "$session" >&2
-          exit "$status"
+          # A terminal hangup must also roll back the temporary restore target.
+          trap '
+            rollback_restore_target "$last" "$file" "$previous" ||
+              printf "Could not restore the previous snapshot target for %s.\n" "$session" >&2
+            tmux wait-for -U persist-picker
+          ' EXIT
+          bash "$restore_script" "$session" && trap 'tmux wait-for -U persist-picker' EXIT
+          exit "$?"
         )
         return
         ;;

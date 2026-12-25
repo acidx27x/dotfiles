@@ -159,9 +159,9 @@ history until you save them again. Reload with **Ctrl+b, r** to update Continuum
 - **Ctrl+s** saves the session that opened the picker and refreshes the list, even when it is empty.
 - **Tab / Shift+Tab** marks or unmarks a snapshot and moves down or up.
 - **Enter** asks before restoring one selected snapshot and makes it that session's restore target.
-  If tmux-persist exits with an error, the picker restores the previous target or clears the new
-  one, unless another operation has already changed it. Selecting several snapshots shows a reminder
-  to choose only one.
+  If tmux-persist exits with an error or the popup hangs up during restore, the picker restores the
+  previous target or clears the new one, unless another operation has already changed it. Selecting
+  several snapshots shows a reminder to choose only one.
 - **Alt+Backspace** opens a review of the marked snapshots, or the highlighted snapshot if none are
   marked. Press **Y** to delete or **Esc** to cancel. If a session's restore target was deleted, its
   newest valid snapshot takes over. If none remain, the target is cleared. Running sessions stay

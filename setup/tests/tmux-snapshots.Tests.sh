@@ -21,7 +21,7 @@ cat >"$fixture/bin/tmux" <<'SH'
 case "$*" in
   'show-option -gqv @persist-save-script-path') printf '%s\n' "$HOME/../bin/save" ;;
   'show-option -gqv @persist-restore-script-path') printf '%s\n' "$HOME/../bin/restore" ;;
-  'wait-for -L persist-picker') : >"$HOME/picker-lock" ;;
+  'wait-for -L persist-picker') printf '%s\n' "$PPID" >"$HOME/picker-lock" ;;
   'wait-for -U persist-picker') rm -- "$HOME/picker-lock" ;;
   'wait-for -L persist-save' | 'wait-for -U persist-save') ;;
   *) exit 99 ;;
@@ -52,6 +52,11 @@ case "$SCENARIO" in
     ln -sfn -- "$NEWEST" "$last"
     printf 'new hash\n' >"$last.hash"
     ;;
+  hangup)
+    # Signal only the picker subshell that acquired this fixture lock.
+    [[ $PPID == "$(cat "$HOME/picker-lock")" ]] || exit 99
+    kill -s HUP "$PPID"
+    ;;
   success) exit 0 ;;
 esac
 exit 17
@@ -62,7 +67,7 @@ chmod +x "$fixture"/bin/{tmux,fzf,save,restore}
 old=audit_20261209T180000.txt
 selected=audit_20261208T180000.tgz
 newest=audit_20261210T180000.txt
-for scenario in previous absent concurrent success corrupt; do
+for scenario in previous absent concurrent hangup success corrupt; do
   target_home="$fixture/$scenario restore"
   mkdir "$target_home"
   last="$target_home/audit_last"
@@ -76,6 +81,7 @@ for scenario in previous absent concurrent success corrupt; do
   case "$scenario" in
     absent) expected='' ;;
     concurrent) expected=$newest expected_hash='new hash' ;;
+    hangup) expected_status=129 ;;
     success) expected=$selected expected_status=0 ;;
     corrupt)
       printf 'not an archive\n' >"$target_home/$selected"
