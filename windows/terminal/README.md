@@ -38,7 +38,7 @@ change.
 
 ## Startup, notifications, and titles
 
-New windows request 256 columns by 128 rows and open centered in normal window mode. These are
+New windows request 128 columns by 32 rows and open centered in normal window mode. These are
 terminal cells, not pixels; Windows may constrain the actual size to fit the monitor. The Terminal
 interface uses English (`en-US`); this does not change the Windows keyboard layout or shell locale.
 Azure Cloud Shell and WSL profile discovery are disabled through `disabledProfileSources`. Both
