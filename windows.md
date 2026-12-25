@@ -133,11 +133,12 @@ The `windows-terminal` package maps `windows/terminal/settings.json` to
 maps `windows/terminal/settings.preview.json` to
 `%SCOOP%\persist\windows-terminal-preview\settings\settings.json`. Both packages are in `all`; use
 `-Package windows-terminal` or `-Package windows-terminal-preview` to select one independently.
-Install the corresponding Scoop package first. The PowerShell profile initializes `SCOOP` from the
-installed Scoop command when it is unset, preserving any existing value. Reopen PowerShell after
-deploying the profile to load it. See [the migration notes](windows/terminal/README.md) for
-shortcuts, compatibility, performance, and backing up the existing settings before the first
-deployment.
+Install the corresponding Scoop package first. Even with `-NoProfile`, the Dotter wrapper uses
+`SCOOP` if set, then `root_path` from Scoop's configuration, then `%USERPROFILE%\scoop`. Preview and
+deployment use the same path and preserve the caller's `SCOOP` value.
+
+See [the migration notes](windows/terminal/README.md) for shortcuts, compatibility, performance, and
+backing up the existing settings before the first deployment.
 
 Dotter links the mapped Neovim files, including `nvim-pack-lock.json`, under `%LOCALAPPDATA%\nvim`.
 Put machine-specific executables in `%LOCALAPPDATA%\nvim\lua\local_paths.lua`. The target `lua`

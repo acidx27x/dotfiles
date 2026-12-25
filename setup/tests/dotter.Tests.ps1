@@ -81,6 +81,10 @@ $oldOs = $env:OS
 $oldLocalAppData = $env:LOCALAPPDATA
 $oldAppData = $env:APPDATA
 $oldPath = $env:PATH
+$oldScoop = $env:SCOOP
+$oldUserProfile = $env:USERPROFILE
+$oldHome = $env:HOME
+$oldConfigHome = $env:XDG_CONFIG_HOME
 $oldTestBat = $env:DOTFILES_TEST_BAT
 $oldTestBatWrites = $env:DOTFILES_TEST_BAT_WRITES
 
@@ -172,6 +176,95 @@ try {
   Assert-True `
     -Condition (-not (Test-Path -LiteralPath $testRoot)) `
     -Message 'Invalid input created persistent files or state.'
+
+  # Copy the real Scoop-backed mappings into a checkout with no loaded profile.
+  $scoopFixture = Join-Path $testRoot 'Scoop repository'
+  foreach ($source in @(
+      'setup/dotter.ps1',
+      'windows/dotter/global.toml',
+      'windows/terminal/settings.json',
+      'windows/terminal/settings.preview.json',
+      'lazygit/.config/lazygit/config.yml'
+    )) {
+    $target = Join-Path $scoopFixture $source
+    [System.IO.Directory]::CreateDirectory((Split-Path $target -Parent)) | Out-Null
+    Copy-Item -LiteralPath (Join-Path $repositoryRoot $source) -Destination $target
+  }
+  $scoopWrapper = Join-Path $scoopFixture 'setup/dotter.ps1'
+  $scoopHome = Join-Path $testRoot 'Scoop home'
+  $env:USERPROFILE = $scoopHome
+  $env:HOME = $scoopHome
+  $env:XDG_CONFIG_HOME = $null
+  $env:SCOOP = $null
+  & $scoopWrapper -Package lazygit -WhatIf *> $null
+  Assert-True (-not (Test-Path -LiteralPath $env:LOCALAPPDATA)) `
+    'Non-Terminal preview with no Scoop settings created state.'
+
+  $xdgConfig = Join-Path $testRoot 'Scoop XDG config'
+  $configuredRoot = Join-Path $testRoot 'XDG Scoop root'
+  $overrideRoot = Join-Path $testRoot 'Environment Scoop root'
+  $cases = @(
+    @{ Name = 'default'; Root = (Join-Path $scoopHome 'scoop') },
+    @{ Name = 'home'; Root = (Join-Path $testRoot 'Home Scoop root') },
+    @{ Name = 'xdg'; Root = $configuredRoot; Xdg = $xdgConfig },
+    @{ Name = 'explicit'; Root = $overrideRoot; Xdg = $xdgConfig; Env = $overrideRoot }
+  )
+  foreach ($case in $cases) {
+    $env:LOCALAPPDATA = Join-Path $testRoot "Scoop Local $($case.Name)"
+    $env:USERPROFILE = $scoopHome
+    if (-not $IsWindows -and $case.Name -eq 'default') {
+      $env:USERPROFILE = $null
+    }
+    $env:XDG_CONFIG_HOME = $case['Xdg']
+    $env:SCOOP = $case['Env']
+    if ($case.Name -in 'home', 'xdg') {
+      $configHome = $case['Xdg'] ?? (Join-Path $scoopHome '.config')
+      $scoopConfig = Join-Path $configHome 'scoop/config.json'
+      [System.IO.Directory]::CreateDirectory((Split-Path $scoopConfig -Parent)) | Out-Null
+      [System.IO.File]::WriteAllText(
+        $scoopConfig, (@{ root_path = $case.Root } | ConvertTo-Json)
+      )
+    }
+
+    $packages = 'windows-terminal,windows-terminal-preview'
+    $preview = (& pwsh -NoProfile -File $scoopWrapper -Package $packages -WhatIf 2>&1) -join "`n"
+    Assert-True ($LASTEXITCODE -eq 0) "Terminal preview failed for $($case.Name): $preview"
+    Assert-True (-not (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'dotfiles'))) `
+      "Terminal preview saved state for $($case.Name)."
+    Assert-True (-not (Test-Path -LiteralPath $case.Root)) `
+      "Terminal preview created its target root for $($case.Name)."
+    $normalizedPreview = $preview.Replace('\\', '\').Replace('\', '/')
+    foreach ($edition in $packages.Split(',')) {
+      $target = Join-Path $case.Root "persist/$edition/settings/settings.json"
+      Assert-True ($normalizedPreview.Contains($target.Replace('\', '/'))) `
+        "Preview did not report the $edition target for $($case.Name): $preview"
+    }
+    if ($case.Name -eq 'xdg') {
+      & $scoopWrapper -Package $packages -WhatIf *> $null
+      Assert-True ($null -eq $env:SCOOP) 'Terminal preview changed the process SCOOP value.'
+    }
+
+    $deployment = (& pwsh -NoProfile -File $scoopWrapper -Package $packages 2>&1) -join "`n"
+    Assert-True ($LASTEXITCODE -eq 0) "Terminal deploy failed for $($case.Name): $deployment"
+    foreach ($edition in $packages.Split(',')) {
+      $target = Join-Path $case.Root "persist/$edition/settings/settings.json"
+      $sourceName = if ($edition -eq 'windows-terminal') {
+        'settings.json'
+      }
+      else { 'settings.preview.json' }
+      $source = Join-Path $scoopFixture "windows/terminal/$sourceName"
+      $link = Get-Item -LiteralPath $target
+      $resolvedSource = [System.IO.Path]::GetFullPath($link.Target, (Split-Path $target -Parent))
+      Assert-True ($link.LinkType -eq 'SymbolicLink' -and
+        $resolvedSource -eq [System.IO.Path]::GetFullPath($source)) `
+        "Terminal deploy linked the wrong $edition source for $($case.Name)."
+    }
+  }
+  $env:LOCALAPPDATA = Join-Path $testRoot 'Local'
+  $env:SCOOP = $oldScoop
+  $env:USERPROFILE = $oldUserProfile
+  $env:HOME = $oldHome
+  $env:XDG_CONFIG_HOME = $oldConfigHome
 
   # Use a disposable repository to change mappings and delete sources without touching this clone.
   $fixtureRoot = Join-Path $testRoot 'repository with spaces'
@@ -723,6 +816,10 @@ finally {
   $env:LOCALAPPDATA = $oldLocalAppData
   $env:APPDATA = $oldAppData
   $env:PATH = $oldPath
+  $env:SCOOP = $oldScoop
+  $env:USERPROFILE = $oldUserProfile
+  $env:HOME = $oldHome
+  $env:XDG_CONFIG_HOME = $oldConfigHome
   $env:DOTFILES_TEST_BAT = $oldTestBat
   $env:DOTFILES_TEST_BAT_WRITES = $oldTestBatWrites
   if ([System.IO.Directory]::Exists($resolvedTest)) {

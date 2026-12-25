@@ -519,6 +519,25 @@ function Get-DotterCommand {
   return $command
 }
 
+function Get-ScoopUserRoot {
+  # Match setup/scoop.ps1 when SCOOP is unset and no profile has initialized it.
+  $userHome = if ($env:USERPROFILE) { $env:USERPROFILE } else { $HOME }
+  $configHome = if ($env:XDG_CONFIG_HOME) {
+    $env:XDG_CONFIG_HOME
+  }
+  else {
+    Join-Path $userHome '.config'
+  }
+  $configPath = Join-Path $configHome 'scoop\config.json'
+  if (Test-Path -LiteralPath $configPath -PathType Leaf) {
+    $config = Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json -AsHashtable
+    if ($config -and $config['root_path']) {
+      return [System.IO.Path]::GetFullPath($config['root_path'])
+    }
+  }
+  return Join-Path $userHome 'scoop'
+}
+
 function Invoke-Dotter {
   param(
     [Parameter(Mandatory)][string] $Command,
@@ -751,6 +770,8 @@ function Main {
   $cacheDirectory = Join-Path $stateRoot 'cache'
   $mutex = Enter-DotterMutex -StateRoot $stateRoot
   $temporaryRoot = $null
+  $originalScoop = $env:SCOOP
+  $restoreScoop = $false
 
   try {
     $dotterCommand = Get-DotterCommand
@@ -804,6 +825,13 @@ function Main {
       $operationPackages = @()
     }
     $nativeAction = if ($Action -eq 'Undeploy') { 'undeploy' } else { 'deploy' }
+    if (-not $env:SCOOP -and (
+        'windows-terminal' -in $operationPackages -or
+        'windows-terminal-preview' -in $operationPackages
+      )) {
+      $env:SCOOP = Get-ScoopUserRoot
+      $restoreScoop = $true
+    }
 
     $batConfigPath = Join-Path $env:APPDATA 'bat\config'
     $batAffected = $scopePackages -contains 'bat'
@@ -986,6 +1014,9 @@ function Main {
     }
   }
   finally {
+    if ($restoreScoop) {
+      $env:SCOOP = $originalScoop
+    }
     try {
       if ($temporaryRoot -and [System.IO.Directory]::Exists($temporaryRoot)) {
         [System.IO.Directory]::Delete($temporaryRoot, $true)
