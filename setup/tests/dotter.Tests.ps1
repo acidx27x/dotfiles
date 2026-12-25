@@ -630,6 +630,81 @@ default_target_type = "symbolic"
   & $fixtureWrapper -Action Undeploy -All *> $null
   Assert-State $fixtureState @()
 
+  # Retire a mapping after its destination has moved.
+  $retiredTarget = Join-Path $fixtureLocal 'targets/lazygit-new/old.txt'
+  $keptTarget = Join-Path $fixtureLocal 'targets/codex/new.txt'
+  $unmanagedTarget = Join-Path $fixtureLocal 'targets/lazygit/old.txt'
+  [System.IO.Directory]::CreateDirectory((Split-Path $unmanagedTarget -Parent)) | Out-Null
+  [System.IO.File]::WriteAllText($unmanagedTarget, 'machine-local')
+  $retirementMappings = $fixtureMappings.Replace('/targets/lazygit"', '/targets/lazygit-new"')
+  $retiredMapping = '(?ms)^\[lazygit\.files\]\r?\n.*?(?=^\[|\z)'
+  foreach ($cleanup in @(
+      @{ Action = 'Undeploy'; Package = 'lazygit' },
+      @{ Action = 'Deploy'; Package = 'codex'; Replace = $true },
+      @{ Action = 'Undeploy'; All = $true }
+    )) {
+    [System.IO.File]::WriteAllText($fixtureGlobal, $retirementMappings)
+    & $fixtureWrapper -Package lazygit, codex *> $null
+    [System.IO.File]::WriteAllText($fixtureGlobal, ($retirementMappings -replace $retiredMapping))
+    $stateBeforeRetirement = Get-FileHash -LiteralPath $fixtureState
+    $cacheBeforeRetirement = Get-FileHash -LiteralPath $fixtureCache
+    & $fixtureWrapper -Package codex -WhatIf *> $null
+    & $fixtureWrapper @cleanup -WhatIf *> $null
+    Assert-True ((Get-FileHash $fixtureState).Hash -eq $stateBeforeRetirement.Hash) `
+      'Retirement preview changed the state.'
+    Assert-True ((Get-FileHash $fixtureCache).Hash -eq $cacheBeforeRetirement.Hash) `
+      'Retirement preview changed the cache.'
+    Assert-True ((Test-Path $retiredTarget) -and (Test-Path $keptTarget)) `
+      'Retirement preview removed a link.'
+
+    & $fixtureWrapper -Package codex *> $null
+    Assert-State $fixtureState @('codex', 'lazygit')
+    Assert-True (Test-Path $retiredTarget) 'Unrelated deployment removed a retired link.'
+    foreach ($action in @('Deploy', 'Restow')) {
+      Assert-WrapperFails `
+        -Operation { & $fixtureWrapper -Action $action -Package lazygit -WhatIf } `
+        -Pattern "Unknown Dotter package 'lazygit'"
+    }
+
+    if ($cleanup['Package'] -eq 'lazygit') {
+      $savedCache = [System.IO.File]::ReadAllBytes($fixtureCache)
+      [System.IO.File]::AppendAllText($fixtureCache, "`n# changed cache`n")
+      Assert-WrapperFails `
+        -Operation { & $fixtureWrapper @cleanup -WhatIf } `
+        -Pattern 'cache data changed outside the wrapper'
+      [System.IO.File]::WriteAllBytes($fixtureCache, $savedCache)
+
+      $originalSource = [System.IO.Path]::GetFullPath(
+        (Get-Item -LiteralPath $retiredTarget).Target, (Split-Path $retiredTarget -Parent)
+      )
+      [System.IO.File]::Delete($retiredTarget)
+      New-Item -ItemType SymbolicLink -Path $retiredTarget -Target $unmanagedTarget | Out-Null
+      Assert-WrapperFails `
+        -Operation { & $fixtureWrapper @cleanup } `
+        -Pattern 'failed|conflicting target'
+      Assert-True ((Get-Content $retiredTarget -Raw) -eq 'machine-local') `
+        'Cleanup removed a link that the user repointed.'
+      [System.IO.File]::Delete($retiredTarget)
+      New-Item -ItemType SymbolicLink -Path $retiredTarget -Target $originalSource | Out-Null
+    }
+    if ($cleanup['All']) {
+      $settingsOnly = ($retirementMappings -split '(?m)^\[git\.files\]')[0]
+      [System.IO.File]::WriteAllText($fixtureGlobal, $settingsOnly)
+      & $fixtureWrapper @cleanup -WhatIf *> $null
+    }
+
+    & $fixtureWrapper @cleanup *> $null
+    $expected = @(if (-not $cleanup['All']) { 'codex' })
+    Assert-State $fixtureState $expected
+    Assert-True (-not (Test-Path $retiredTarget)) 'Cleanup retained a retired link.'
+    Assert-True ((Test-Path $keptTarget) -eq (-not $cleanup['All'])) `
+      'Cleanup unexpectedly changed the unrelated link.'
+    Assert-True ((Get-Content $fixtureCache -Raw) -notmatch 'lazygit') `
+      'Cleanup retained the retired cache entry.'
+    Assert-True ((Get-Content $unmanagedTarget -Raw) -eq 'machine-local') `
+      'Cleanup changed a file at the previous destination.'
+  }
+
   # Protect the machine-local Neovim override if the repository contains a copy.
   $nvimMappings = [regex]::Match(
     (Get-Content -LiteralPath $mappingPath -Raw),
@@ -740,7 +815,8 @@ default_target_type = "symbolic"
 
   foreach ($case in @(
       @{ Key = 'packages'; Value = @('nvim', 'nvim'); Error = 'duplicate packages' },
-      @{ Key = 'packages'; Value = @('unknown'); Error = 'Unknown Dotter package' },
+      @{ Key = 'packages'; Value = @('nvim', 'unknown'); Error = 'no owned cache entries' },
+      @{ Key = 'packages'; Value = @('unknown'); Error = 'cache contains an entry for inactive' },
       @{ Key = 'packages'; Value = @(42); Error = 'invalid package name' },
       @{ Key = 'batConfigPathManaged'; Value = 'false'; Error = 'invalid BAT_CONFIG_PATH' },
       @{ Key = 'cacheFingerprint'; Value = 'wrong'; Error = 'invalid cache fingerprint' },

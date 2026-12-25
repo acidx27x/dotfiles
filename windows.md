@@ -205,6 +205,25 @@ pwsh -NoProfile -File .\setup\dotter.ps1 -Action Restow -Package codex
 Move unmanaged files or different symlinks out of the way and retry. Undeploy also succeeds if a
 cached link has already been deleted.
 
+### Retire a Package
+
+Undeploy the package on each machine before removing its mapping from `windows/dotter/global.toml`
+and its name from the profiles. Substitute the package name for `old`.
+
+```powershell
+pwsh -NoProfile -File .\setup\dotter.ps1 -Action Undeploy -Package old -WhatIf
+pwsh -NoProfile -File .\setup\dotter.ps1 -Action Undeploy -Package old
+```
+
+If the mapping is already gone, the same commands can remove links recorded for that active package
+in the verified cache. Unrelated deployments leave those links alone. A retired name cannot be
+deployed or restowed.
+
+If a retired package has no cached links, for example because it was empty, the wrapper stops before
+making changes. Restore its previous mapping and run the selective undeploy before removing the
+mapping again. If the cache fingerprint differs, recover the matching state and cache together
+first.
+
 ### Active State and Reconciliation
 
 The wrapper sends only the affected packages' cache entries to Dotter. Undeploy removes their cached

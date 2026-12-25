@@ -158,9 +158,6 @@ function Get-GlobalPackageNames {
     $names.Add($name)
   }
 
-  if ($names.Count -eq 0) {
-    throw "No Dotter packages were found in '$Path'."
-  }
   if (-not $symbolicDefault) {
     throw 'Scoped Dotter deployment requires default_target_type = "symbolic".'
   }
@@ -170,7 +167,7 @@ function Get-GlobalPackageNames {
 
 function Resolve-PackageNames {
   param(
-    [Parameter(Mandatory)][string[]] $KnownNames,
+    [Parameter(Mandatory)][AllowEmptyCollection()][string[]] $KnownNames,
     [Parameter(Mandatory)][AllowEmptyCollection()][string[]] $Names,
     [string] $Source = 'Package selection'
   )
@@ -210,7 +207,7 @@ function Resolve-PackageNames {
 function Read-ProfilePackages {
   param(
     [Parameter(Mandatory)][string] $Path,
-    [Parameter(Mandatory)][string[]] $KnownNames
+    [Parameter(Mandatory)][AllowEmptyCollection()][string[]] $KnownNames
   )
 
   $content = (Get-Content -LiteralPath $Path -Raw) -replace '(?m)#.*$', ''
@@ -239,7 +236,7 @@ function Resolve-ProfilePackages {
   param(
     [Parameter(Mandatory)][string] $Name,
     [Parameter(Mandatory)][string] $DotterConfigRoot,
-    [Parameter(Mandatory)][string[]] $KnownNames
+    [Parameter(Mandatory)][AllowEmptyCollection()][string[]] $KnownNames
   )
 
   if ([string]::IsNullOrWhiteSpace($Name)) {
@@ -376,10 +373,7 @@ function Set-UserBatConfig {
 }
 
 function Read-ActiveState {
-  param(
-    [Parameter(Mandatory)][string] $Path,
-    [Parameter(Mandatory)][string[]] $KnownNames
-  )
+  param([Parameter(Mandatory)][string] $Path)
 
   try {
     $state = Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json -AsHashtable
@@ -406,9 +400,15 @@ function Read-ActiveState {
     $state.packages -is [string]) {
     throw "Active Dotter state '$Path' has an invalid packages value."
   }
+  $seen = [System.Collections.Generic.HashSet[string]]::new(
+    [StringComparer]::OrdinalIgnoreCase
+  )
   foreach ($name in $state.packages) {
-    if ($name -isnot [string] -or [string]::IsNullOrWhiteSpace($name)) {
+    if ($name -isnot [string] -or $name -notmatch '\A[A-Za-z0-9_.-]+\z') {
       throw "Active Dotter state '$Path' has an invalid package name."
+    }
+    if (-not $seen.Add($name)) {
+      throw "Active Dotter state '$Path' contains duplicate packages."
     }
   }
   if ($state.batConfigPathManaged -isnot [bool]) {
@@ -419,19 +419,8 @@ function Read-ActiveState {
     throw "Active Dotter state '$Path' has an invalid cache fingerprint."
   }
 
-  $packages = @()
-  if ($state.packages.Count) {
-    $packages = @(Resolve-PackageNames `
-        -KnownNames $KnownNames `
-        -Names @($state.packages) `
-        -Source 'Active Dotter state')
-  }
-  if ($packages.Count -ne $state.packages.Count) {
-    throw "Active Dotter state '$Path' contains duplicate packages."
-  }
-
   return [pscustomobject]@{
-    Packages             = $packages
+    Packages             = @($state.packages)
     BatConfigPathManaged = $state.batConfigPathManaged
     CacheFingerprint     = $state.cacheFingerprint
   }
@@ -683,7 +672,7 @@ function Assert-InvocationArguments {
 
 function Get-DesiredPackages {
   param(
-    [Parameter(Mandatory)][string[]] $KnownPackages,
+    [Parameter(Mandatory)][AllowEmptyCollection()][string[]] $PackageOrder,
     [Parameter(Mandatory)][AllowEmptyCollection()][string[]] $CurrentPackages,
     [Parameter(Mandatory)][AllowEmptyCollection()][string[]] $SelectedPackages,
     [Parameter(Mandatory)][string] $RequestedAction,
@@ -704,7 +693,7 @@ function Get-DesiredPackages {
     foreach ($name in @($CurrentPackages + $SelectedPackages)) {
       [void] $desired.Add($name)
     }
-    return @($KnownPackages | Where-Object { $desired.Contains($_) })
+    return @($PackageOrder | Where-Object { $desired.Contains($_) })
   }
 
   $removed = [System.Collections.Generic.HashSet[string]]::new(
@@ -748,22 +737,6 @@ function Main {
   }
   $knownPackages = @(Get-GlobalPackageNames -Path $globalConfig)
 
-  $selectedPackages = @()
-  if (-not $All) {
-    if ($packageSpecified) {
-      $selectedPackages = @(Resolve-PackageNames `
-          -KnownNames $knownPackages `
-          -Names @($Package))
-    }
-    else {
-      $profileName = if ($profileSpecified) { $SelectedProfile } else { 'all' }
-      $selectedPackages = @(Resolve-ProfilePackages `
-          -Name $profileName `
-          -DotterConfigRoot $dotterConfigRoot `
-          -KnownNames $knownPackages)
-    }
-  }
-
   $stateRoot = Join-Path $env:LOCALAPPDATA 'dotfiles\dotter'
   $stateFile = Join-Path $stateRoot 'active-packages.json'
   $cacheFile = Join-Path $stateRoot 'cache.toml'
@@ -774,11 +747,8 @@ function Main {
   $restoreScoop = $false
 
   try {
-    $dotterCommand = Get-DotterCommand
     if (Test-Path -LiteralPath $stateFile -PathType Leaf) {
-      $activeState = Read-ActiveState `
-        -Path $stateFile `
-        -KnownNames $knownPackages
+      $activeState = Read-ActiveState -Path $stateFile
       $currentFingerprint = Get-CacheFingerprint `
         -CacheFile $cacheFile `
         -CacheDirectory $cacheDirectory
@@ -804,8 +774,36 @@ function Main {
       $cacheEntries = @(Read-SymbolicCache -Path $cacheFile -ActivePackages $currentPackages)
     }
 
+    # Keep retired packages in state only when the verified cache records their links.
+    $retiredPackages = @($currentPackages | Where-Object { $_ -notin $knownPackages })
+    foreach ($name in $retiredPackages) {
+      if (-not ($cacheEntries | Where-Object { $_.Package -eq $name })) {
+        throw "Retired Dotter package '$name' has no owned cache entries. " +
+        'Restore its previous mapping and undeploy it before removing the mapping.'
+      }
+    }
+    $packageOrder = @($knownPackages + $retiredPackages)
+
+    $selectedPackages = @()
+    if (-not $All) {
+      if ($packageSpecified) {
+        $allowedNames = @(if ($Action -eq 'Undeploy') { $packageOrder } else { $knownPackages })
+        $selectedPackages = @(Resolve-PackageNames `
+            -KnownNames $allowedNames `
+            -Names @($Package))
+      }
+      else {
+        $profileName = if ($profileSpecified) { $SelectedProfile } else { 'all' }
+        $selectedPackages = @(Resolve-ProfilePackages `
+            -Name $profileName `
+            -DotterConfigRoot $dotterConfigRoot `
+            -KnownNames $knownPackages)
+      }
+    }
+    $dotterCommand = Get-DotterCommand
+
     $desiredPackages = @(Get-DesiredPackages `
-        -KnownPackages $knownPackages `
+        -PackageOrder $packageOrder `
         -CurrentPackages $currentPackages `
         -SelectedPackages $selectedPackages `
         -RequestedAction $Action `
@@ -814,7 +812,7 @@ function Main {
 
     $scopePackages = @($selectedPackages)
     if ($Replace -or $All) {
-      $scopePackages = @($knownPackages | Where-Object {
+      $scopePackages = @($packageOrder | Where-Object {
           $_ -in $currentPackages -or $_ -in $selectedPackages
         })
     }
