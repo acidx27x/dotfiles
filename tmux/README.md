@@ -159,7 +159,9 @@ history until you save them again. Reload with **Ctrl+b, r** to update Continuum
 - **Ctrl+s** saves the session that opened the picker and refreshes the list, even when it is empty.
 - **Tab / Shift+Tab** marks or unmarks a snapshot and moves down or up.
 - **Enter** asks before restoring one selected snapshot and makes it that session's restore target.
-  Selecting several snapshots shows a reminder to choose only one.
+  If tmux-persist exits with an error, the picker restores the previous target or clears the new
+  one, unless another operation has already changed it. Selecting several snapshots shows a reminder
+  to choose only one.
 - **Alt+Backspace** opens a review of the marked snapshots, or the highlighted snapshot if none are
   marked. Press **Y** to delete or **Esc** to cancel. If a session's restore target was deleted, its
   newest valid snapshot takes over. If none remain, the target is cleared. Running sessions stay
@@ -170,6 +172,10 @@ Restoring adds missing windows and panes to the selected session, creating the s
 tmux-persist may replace the pane of an existing one-pane session. To recover an older snapshot
 fully, close the target session before restoring. Each snapshot stores that session's layout and
 captured scrollback. This configuration disables launching saved programs.
+
+Check the restored layout before closing the session. tmux-persist can report success after an
+internal error. Rolling back the target cannot undo changes to running panes. Changing targets also
+clears the saved hash, so the next save can create a snapshot even if the layout is unchanged.
 
 The picker requires `fzf` and tmux-persist. It follows the plugin's snapshot directory and inherits
 valid fzf preferences. **Ctrl+b, Shift+s** saves the current session, and **Ctrl+b, Shift+r**

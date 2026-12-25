@@ -309,7 +309,7 @@ save_session_snapshot() {
 
 browse() {
   local caller=$1 save_script restore_script snapshot_dir selection action file session last
-  local self preview_command preview_label_command header row notice=''
+  local self preview_command preview_label_command header row previous status notice=''
   local -a files rows picker_options
   if ! command -v fzf >/dev/null 2>&1; then
     printf '%s: fzf is required.\n' "${BASH_SOURCE[0]}" >&2
@@ -383,8 +383,29 @@ browse() {
           continue
         [[ -f "${files[0]}" ]] || continue
         last=$(last_session_file "$session")
-        set_latest "$last" "$file" || return
-        bash "$restore_script" "$session"
+        (
+          # Serialize picker actions without blocking saves from restore hooks.
+          tmux wait-for -L persist-picker || exit
+          trap 'tmux wait-for -U persist-picker' EXIT
+          previous=$(
+            tmux wait-for -L persist-save || exit
+            trap 'tmux wait-for -U persist-save' EXIT
+            [[ -f "${files[0]}" ]] || exit 1
+            readlink "$last" || true
+            set_latest "$last" "$file"
+          ) || exit
+          bash "$restore_script" "$session" && exit 0
+          status=$?
+          (
+            tmux wait-for -L persist-save || exit
+            trap 'tmux wait-for -U persist-save' EXIT
+            # A save may have published a newer target while the restore was running.
+            if [[ "$(readlink "$last")" == "$file" ]]; then
+              set_latest "$last" "$previous"
+            fi
+          ) || printf 'Could not restore the previous snapshot target for %s.\n' "$session" >&2
+          exit "$status"
+        )
         return
         ;;
       delete)
@@ -394,9 +415,13 @@ browse() {
           --bind='enter:ignore,double-click:ignore' \
           --bind='y:print(delete)+accept,Y:print(delete)+accept,n:abort,N:abort') || continue
         [[ ${selection%%$'\n'*} == delete ]] || continue
-        for file in "${files[@]}"; do
-          delete_snapshot "$file" || return
-        done
+        (
+          tmux wait-for -L persist-picker || exit
+          trap 'tmux wait-for -U persist-picker' EXIT
+          for file in "${files[@]}"; do
+            delete_snapshot "$file" || exit
+          done
+        ) || return
         ;;
     esac
   done
