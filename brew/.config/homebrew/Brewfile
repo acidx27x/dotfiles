@@ -1,7 +1,6 @@
 # Taps
 tap "jurplel/tap", trusted: true if OS.mac?   # macos instant-space-switcher
 tap "okeanos/tap", trusted: true if OS.linux? # linux ble.sh
-tap "pwndbg/tap",  trusted: true if OS.mac?   # pwndbg-gdb/-lldb
 tap "raine/workmux", trusted: true
 tap "wezterm/wezterm-linuxbrew", trusted: true if OS.linux?
 #
@@ -125,7 +124,7 @@ cask "font-fira-code-nerd-font"
 
 # Mac
 cask "forklift"               if OS.mac?
-cask "instant-space-switcher" if OS.mac?  # from jurplel/tap
+cask "instant-space-switcher" if OS.mac?
 cask "karing"                 if OS.mac?
 cask "stats"                  if OS.mac?
 #
