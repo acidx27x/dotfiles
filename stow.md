@@ -169,6 +169,8 @@ Intel Homebrew installations under `/usr/local` are outside the supported config
 
 Run the Homebrew setup to install missing entries from the global Brewfile. It uses the official
 installer to set up Homebrew and Stow's `--no-folding` option to link the `brew` package as needed.
+Run it as the account that will manage Homebrew. On a fresh system, setup may ask for `sudo` once to
+create a missing standard prefix for that account.
 
 ```bash
 ./setup/homebrew.sh --dry-run
@@ -183,9 +185,9 @@ to skip its upgrade pass by default. Use `brew bundle -g` to install missing ent
 `Brewfile` and `brew bundle upgrade -g` when you want to upgrade installed entries. Homebrew can
 still upgrade a dependency if a new installation requires it.
 
-The installer runs with sudo disabled. If the standard prefix needs preparation, ask the
-administrator to make the personal installation directory writable by your account. Use a dedicated
-personal prefix. Setup rejects prefixes that put its writes in system command directories.
+The official installer runs as your account with sudo disabled. If an existing prefix is unwritable,
+ask the administrator to check its ownership and permissions. Setup rejects prefixes that put its
+writes in system command directories.
 
 The standard prefix is `/home/linuxbrew/.linuxbrew` on Linux and `/opt/homebrew` on Apple Silicon
 macOS. An `etc/homebrew-shared` directory inside that prefix reserves it for shared use. To run

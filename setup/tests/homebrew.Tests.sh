@@ -61,7 +61,8 @@ chmod +x "$personal/bin/wrapped"
 run() {
   env -i HOME="$target" PATH="$tools:/usr/bin:/bin" TMPDIR="$fixture" \
     TEST_STANDARD="$standard" \
-    TEST_CALLS="$calls" TEST_STOW="$stow" "$@" >"$fixture/stdout" 2>"$stderr"
+    TEST_CALLS="$calls" TEST_STOW="$stow" TEST_BREW_TEMPLATE="$fixture/saved-brew" \
+    "$@" >"$fixture/stdout" 2>"$stderr"
 }
 reject() {
   local expected=$1 cause=$2 recovery=$3 status=0
@@ -178,7 +179,8 @@ cat >"$2" <<'INSTALLER'
 set -eu
 [[ $HOMEBREW_NO_SUDO == 1 && $HOMEBREW_PREFIX == "$TEST_STANDARD" ]]
 [[ -z ${FAIL_BOOTSTRAP:-} ]] || exit 25
-[[ -n ${SKIP_INSTALL:-} ]] || cp "$TEST_STANDARD/../saved-brew" "$TEST_STANDARD/bin/brew"
+/bin/mkdir -p "$TEST_STANDARD/bin"
+[[ -n ${SKIP_INSTALL:-} ]] || cp "$TEST_BREW_TEMPLATE" "$TEST_STANDARD/bin/brew"
 INSTALLER
 STUB
 chmod +x "$tools/curl"
@@ -206,21 +208,51 @@ run HOMEBREW_PREFIX="$standard" "${entry[@]}"
 
 # Continue from a fresh parent shell that cannot find a system Stow.
 mv "$fixture/uname" "$tools/uname"
+cat >"$tools/sudo" <<'STUB'
+#!/bin/bash
+set -eu
+[[ $# == 8 && $1 == -- && $2 == /bin/sh && $3 == -c && $5 == sh ]]
+[[ $6 == "$TEST_STANDARD" && $7 == "$EUID" && $8 == "$(/usr/bin/id -g)" ]]
+printf 'sudo %s\n' "$6" >>"$TEST_CALLS"
+[[ -z ${FAIL_SUDO:-} ]] || exit 29
+# Simulate administrator access to the fixture and run the actual preparation command.
+/bin/chmod 0755 "$TEST_PREFIX_PARENT"
+shift
+exec "$@"
+STUB
+chmod +x "$tools/sudo"
 for command_name in bash cat cp dirname ln mktemp rm; do
   ln -s "$(type -P "$command_name")" "$tools/$command_name"
 done
 for platform in Linux Darwin; do
   continuation_home="$fixture/$platform home"
   case "$platform" in
-    Linux) continuation_prefix="$fixture/Linux/home/linuxbrew/.linuxbrew" ;;
-    Darwin) continuation_prefix="$fixture/Darwin/opt/homebrew" ;;
+    Linux)
+      prefix_parent="$fixture/Linux/home"
+      continuation_prefix="$prefix_parent/linuxbrew/.linuxbrew"
+      ;;
+    Darwin)
+      prefix_parent="$fixture/Darwin/opt"
+      continuation_prefix="$prefix_parent/homebrew"
+      ;;
   esac
-  mkdir -p "$continuation_home" "$continuation_prefix/bin"
-  cp "$fixture/saved-brew" "$continuation_prefix/../saved-brew"
+  mkdir -p "$continuation_home" "$prefix_parent"
+  continuation=(HOME="$continuation_home" PATH="$tools" TEST_STANDARD="$continuation_prefix"
+    TEST_PLATFORM="$platform" TEST_ARCH=arm64 TEST_PREFIX_PARENT="$prefix_parent")
+  : >"$calls"
+  if ((EUID != 0)); then
+    chmod 0555 "$prefix_parent"
+    run "${continuation[@]}" "${entry[@]}" --dry-run
+    grep -Fq 'Would use sudo to create' "$stderr"
+    [[ ! -e $continuation_prefix && ! -s $calls ]]
+    reject 29 'Could not create' 'Check sudo access' \
+      "${continuation[@]}" FAIL_SUDO=1 "${entry[@]}"
+    [[ ! -e $continuation_prefix && $(cat "$calls") == "sudo $continuation_prefix" ]]
+    : >"$calls"
+  fi
 
   # shellcheck disable=SC2016 # The fixture shell expands its own variables.
-  run HOME="$continuation_home" PATH="$tools" TEST_STANDARD="$continuation_prefix" \
-    TEST_PLATFORM="$platform" TEST_ARCH=arm64 "$BASH" -c '
+  run "${continuation[@]}" "$BASH" -c '
       set -eu
       "$BASH" "$1"
       [[ -x "$TEST_STANDARD/bin/stow" ]]
@@ -238,6 +270,9 @@ for platform in Linux Darwin; do
     cat "$stderr" >&2
     exit 1
   }
+  if ((EUID != 0)); then
+    [[ $(grep -c '^sudo ' "$calls") == 1 ]]
+  fi
   grep -Fq 'Required command not found: stow' "$stderr"
   grep -Fq 'Dry run complete; no changes were applied.' "$stderr"
 done

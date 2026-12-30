@@ -11,11 +11,12 @@ usage() {
 Usage: setup/homebrew.sh [--dry-run] [--help]
 
 Set up Homebrew on Linux or native Apple Silicon macOS and link the repository's configuration.
-Install missing entries from the global Brewfile. On a shared host, set
-HOMEBREW_BREW_FILE or HOMEBREW_PREFIX to an existing personal installation.
+Install missing entries from the global Brewfile. Setup may use sudo to create a missing standard
+install directory for your account. On a shared host, set HOMEBREW_BREW_FILE or HOMEBREW_PREFIX
+to an existing personal installation.
 
 Options:
-  --dry-run  Show the planned operations without changing files or downloading anything.
+  --dry-run  Show the planned operations without using sudo, changing files, or downloading.
   -h, --help Show this help text.
 EOF
 }
@@ -211,11 +212,27 @@ main() {
       parent=${parent:-/}
     done
     if [[ ! -d $parent || ! -w $parent || ! -x $parent ]]; then
-      local preparation="Ask the administrator to make $standard_prefix writable by your account."
-      if [[ $DRY_RUN == true ]]; then
-        log_dry_run "$parent cannot be used for installation. $preparation"
+      if [[ ! -d $parent || $parent == "$standard_prefix" ]]; then
+        local preparation="Ask the administrator to make $standard_prefix writable by your account."
+        if [[ $DRY_RUN == true ]]; then
+          log_dry_run "$parent cannot be used for installation. $preparation"
+        else
+          fail "Cannot install at $standard_prefix with sudo disabled. $preparation"
+        fi
+      elif [[ $DRY_RUN == true ]]; then
+        log_dry_run "Would use sudo to create $standard_prefix for the current user."
       else
-        fail "Cannot install at $standard_prefix with sudo disabled. $preparation"
+        local group_id
+        require_command sudo
+        group_id=$(/usr/bin/id -g) || fail 'Cannot determine the current group ID.'
+        log_info "Creating the Homebrew directory for the current user: $standard_prefix"
+        # Recheck after sudo authentication in case another installation created the prefix.
+        sudo -- /bin/sh -c '
+          [ ! -e "$1" ] && [ ! -L "$1" ] || exit 1
+          exec /usr/bin/install -d -m 0755 -o "$2" -g "$3" "$1"
+        ' sh "$standard_prefix" "$EUID" "$group_id" ||
+          fail_with_status "$?" "Could not create $standard_prefix with sudo." \
+            'Check sudo access and directory ownership, then retry.'
       fi
     fi
   fi
