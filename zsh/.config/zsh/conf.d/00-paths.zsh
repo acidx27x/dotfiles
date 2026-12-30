@@ -18,6 +18,11 @@ if ((${+functions[_homebrew_shared_startup]})); then
   _homebrew_shared_startup
 fi
 
+# OrbStack installs its shell integration on macOS.
+if [[ $OSTYPE == darwin* && (-o interactive || -o login) ]]; then
+  source-if-exists "$HOME/.orbstack/shell/init.zsh" || true
+fi
+
 if [[ -o interactive ]]; then
   _mise_default_path=$PATH
   source-if-exists "${${(%):-%x}:h}/local_paths.zsh" || true
